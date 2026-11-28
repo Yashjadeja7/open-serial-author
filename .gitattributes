@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.zip binary
+*.torrent binary
+*.png binary
+*.jpg binary

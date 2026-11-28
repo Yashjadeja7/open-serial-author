@@ -1,0 +1,24 @@
+{
+  "name": "Rhea Castell",
+  "address": "https://rheacastell.example/author.json",
+  "page": "https://rheacastell.example/",
+  "bio": "Writes small adventures about maps, rivers and the animals who read them. Example author for the Open Serial author app.",
+  "avatar": "avatar.svg",
+  "avatar_alt": "A folded paper map with a red pin, drawn on a pale green circle.",
+  "location": "Somewhere near a river",
+  "languages": ["en"],
+  "links": [
+    { "type": "newsletter", "title": "Rhea's letters", "url": "https://rheacastell.example/letters" },
+    { "type": "support", "title": "Support my writing", "url": "https://rheacastell.example/support" }
+  ],
+  "otherNovels": [],
+  "keys": [
+    {
+      "id": "main",
+      "public_key": "icNHRSKhmU7MgP3YxnVxJjsWdh3zPnJIc0_YKMdDDO8",
+      "created": "2026-10-01T00:00:00Z",
+      "example": true
+    }
+  ],
+  "signingKey": "main"
+}

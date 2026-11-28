@@ -1,4 +1,4 @@
 node_modules/
-workspace/
-export/
+/workspace/
+/export/
 *.seed

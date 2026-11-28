@@ -1,0 +1,21 @@
+{
+  "name": "Arthur Conan Doyle",
+  "address": "https://conandoyle.example/author.json",
+  "page": "https://conandoyle.example/",
+  "bio": "Scottish writer and doctor (1859–1930). Example profile made from public-domain works, for testing Open Serial apps; not connected to any estate or organisation.",
+  "location": "Edinburgh, Scotland",
+  "languages": [
+    "en"
+  ],
+  "links": [],
+  "otherNovels": [],
+  "keys": [
+    {
+      "id": "main",
+      "public_key": "icNHRSKhmU7MgP3YxnVxJjsWdh3zPnJIc0_YKMdDDO8",
+      "created": "2026-08-01T00:00:00Z",
+      "example": true
+    }
+  ],
+  "signingKey": "main"
+}

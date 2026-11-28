@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "slug": "frankenstein",
+  "created": "2026-10-01T09:00:00Z",
+  "novel": {
+    "id": "urn:uuid:f42b7f6f-368f-46ad-a1d3-70273f2e1153",
+    "kind": "novel",
+    "address": "https://maryshelley.example/frankenstein/",
+    "title": "Frankenstein",
+    "subtitle": "or, The Modern Prometheus",
+    "summary": "An explorer in the Arctic writes home about the strange, exhausted man he has pulled from the ice, and the story that man has to tell.",
+    "language": "en",
+    "cover": "cover.svg",
+    "cover_alt": "A plain book cover with the title “Frankenstein” and the author’s name.",
+    "tags": [
+      "classic",
+      "gothic",
+      "science fiction"
+    ],
+    "status": "ongoing",
+    "rating": "teen",
+    "warnings": [
+      "death",
+      "violence"
+    ],
+    "rights": "Public domain (first published 1818). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "links": [],
+    "volumes": [],
+    "offers": [],
+    "credits": []
+  },
+  "copies": {
+    "allowed": true,
+    "bundle": true,
+    "mirrors": [],
+    "p2p": []
+  },
+  "entries": [
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "letter-1",
+      "number": 1,
+      "label": "Letter",
+      "title": "Letter 1",
+      "published": "2026-10-31T21:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "letter-2",
+      "number": 2,
+      "label": "Letter",
+      "title": "Letter 2",
+      "published": "2026-11-07T21:00:00+00:00"
+    },
+    {
+      "type": "notice",
+      "access": "free",
+      "id": "reading-together",
+      "title": "Reading together this winter",
+      "published": "2026-10-31T20:00:00+00:00"
+    }
+  ],
+  "retiredIds": []
+}

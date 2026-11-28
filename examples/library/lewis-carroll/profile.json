@@ -1,0 +1,32 @@
+{
+  "name": "Lewis Carroll",
+  "address": "https://lewiscarroll.example/author.json",
+  "page": "https://lewiscarroll.example/",
+  "bio": "English writer, mathematician and photographer (1832–1898). Example profile made from public-domain works, for testing Open Serial apps; not connected to any estate or organisation.",
+  "location": "Oxford, England",
+  "languages": [
+    "en"
+  ],
+  "links": [],
+  "otherNovels": [],
+  "series": [
+    {
+      "id": "alice",
+      "title": "Alice",
+      "summary": "Alice’s two journeys, in order.",
+      "novels": [
+        "https://lewiscarroll.example/wonderland/novel.json",
+        "https://lewiscarroll.example/looking-glass/novel.json"
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "id": "main",
+      "public_key": "icNHRSKhmU7MgP3YxnVxJjsWdh3zPnJIc0_YKMdDDO8",
+      "created": "2026-08-01T00:00:00Z",
+      "example": true
+    }
+  ],
+  "signingKey": "main"
+}

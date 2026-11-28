@@ -1,0 +1,76 @@
+# Building notes: what making an author app taught us
+
+Written from the app maker's side, for anyone building an Open Serial author tool (a writing app, a publishing plugin, a hosting platform's dashboard). It covers the decisions that mattered, the traps, and where the standard made authors' lives easy or hard. Problems with the standard itself are also reported to the standard's maintainers separately.
+
+## The big idea that made everything simple
+
+**Keep the author's work and the published files apart, and make one function that turns the first into the second.**
+
+- The workspace holds what the author thinks about: titles, text, "publish on Friday", "early access", prices in normal money.
+- `build(workspace, now)` produces the exact public files. It never touches the disk and always gives the same bytes for the same input and time.
+- Publishing = build, run every validator check on the result, and only then write the folder.
+
+Because build is pure, almost everything could be tested without a browser: scheduling at any moment, revisions, archives, signing. Because it is re-run from scratch each time, a deleted chapter can never linger in the output.
+
+The one thing build can't work out from the workspace alone is **history**: what readers already have. So each novel keeps a small "publishing memory": the fingerprint of each chapter as last published (for revision numbers), which chapters went into which archive (archives must never change), and the last `updated` date (so it only moves when something really changed). This memory is saved only after a successful publish.
+
+## Things the standard asks authors for that a tool must do for them
+
+None of these should ever be on an author's screen:
+
+| Chore | How we did it |
+|---|---|
+| Permanent ids | Made from the first title, never edited, never reused (deleted ids are kept in a "retired" list) |
+| `published` with a time zone | The browser's date picker has no time zone; we add the computer's own offset |
+| Scheduled chapters | Simply left out of the build until their time. No text, no entry, so nothing can leak |
+| "Free for everyone on…" | When that date has passed, the next build publishes the chapter as free with its text |
+| `revision` | Compare the text with the last published fingerprint; bump the number; keep `previous_hash`. The author only answers "did this change the story?" |
+| `updated` | A fingerprint of everything public, excluding the dates themselves. If it didn't change, the date doesn't either, so reader apps aren't woken for nothing |
+| Archives | Past 200 entries, the oldest 100 move out. Once written, an archive's entries are remembered, so later publishes never reshuffle old archives |
+| Author profile `novels` | Rebuilt from the workspace every time, newest first |
+| Web page link tag | Each novel and profile gets a tiny `index.html` with the tag and a Follow link |
+| Prices | Typed as "99.50", stored as 9950. Done with text, not floating point (0.29 must not become 28.99999) and using each currency's own decimals (JPY has none, KWD has three) |
+
+## Signing: easier than expected, if you keep the key out of the way
+
+- Ed25519 is in Node's standard library. The seal tool's format is tiny, and Ed25519 signatures are deterministic, so we could prove our output is identical to the reference tool's.
+- The hard part is people, not crypto. The key must live outside anything that might be uploaded, and the author must back it up. We made the key at the first opportunity (permanence on by default), store it in the user's home folder named after its public part, and keep a red "back it up" banner until the author confirms.
+- On screen we never say key, signature or hash. It is "your seal": it proves a story is really from you.
+- Re-signing unchanged bytes would change the `signed` date and the file. We remember the last signature and reuse it when nothing changed, so publishing twice gives identical files.
+
+## Permanent copies (bundles) and peer-to-peer
+
+- A ZIP writer is about 100 lines with the standard library's deflate. Fixing the file dates and order makes the bundle reproducible.
+- A BitTorrent magnet link is just a fingerprint of the file, computable without any network code. We write a `.torrent` file next to the bundle.
+- **Trap:** a magnet link (or IPFS address) for a bundle cannot be written inside the novel file, because the novel file is inside the bundle. Any change to the link changes the bundle and therefore the link. We show the link to the author to share elsewhere.
+- **What real sharing needs:** a program that stays online and "seeds" the file (a torrent client, or an IPFS node). That means either a library added to the app or the author running such a program. For a link that always points at the newest copy, a "mutable" address (IPNS, or BitTorrent's mutable-torrent extension) is needed, which needs the same kind of program plus its own key.
+
+## Scheduling on static hosts
+
+The standard rightly says releasing at a set time is the host's job. Static hosts can't do that. Our answer: show "next change due at…" after every publish, and ship a command (`npm run publish-due`) that publishes whatever is due now, to run on a schedule.
+
+## Validation
+
+Running the standard's own validator before writing anything was worth it: authors get one list of problems in plain words, each with a "Fix this" link. Tips:
+
+- Do your own friendly checks first (missing cover description, locked chapter nobody can buy, missing payment addresses) and hide the validator's versions of the same codes, so problems aren't listed twice.
+- The validator's schema messages are technical ("must NOT have more than 300 characters"); translate the common ones.
+- Error codes are stable, so mapping them to plain words is safe.
+
+## UX lessons for non-technical authors
+
+- **Autosave.** A Save button is one more thing to forget. Everything saves a second after typing stops.
+- **Ask questions, not fields.** "When can readers read it? Not yet / Now / Later" instead of a `published` date box; "Who can read it? Everyone / Only paying readers for now" instead of `access`.
+- **Writing first.** The chapter screen opens on the text and a live preview; settings come after.
+- **Hide the plumbing.** Ids, web addresses, payment addresses, mirrors and peer-to-peer links live under "More options". Pretend `.example` addresses let people try everything before they own a domain.
+- **A getting-started checklist** on the home screen walks through profile → seal → backup → novel → chapter → publish.
+- **Examples to explore.** Public-domain classics give a new author something real to click around in without fear.
+
+## What isn't built yet
+
+- Taking payments and giving buyers their private copies (needs a payment host).
+- Glossary, audio narration and voice notes, moods and music, translations and related novels in the editor (the build passes `related` and translation links through if present in the project file).
+- Changing to a new seal while keeping readers' trust (the standard's key-change steps).
+- Moving to a new web address, and taking a novel down.
+- Drafts for beta readers.
+- Uploading for you: the app makes the folder, the author uploads it.

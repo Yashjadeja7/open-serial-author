@@ -1,0 +1,1 @@
+In addition to what has been already said of Catherine Morland's personal and mental endowments, when about to be launched into all the difficulties and dangers of a six weeks' residence in Bath, it may be stated, for the reader's more certain information, that her heart was affectionate; her disposition cheerful and open, without conceit or affectation of any kind.

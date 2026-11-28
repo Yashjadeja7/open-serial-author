@@ -1,0 +1,84 @@
+{
+  "format": 1,
+  "slug": "the-adventures-of-sherlock-holmes",
+  "created": "2026-09-15T09:00:00Z",
+  "novel": {
+    "id": "urn:uuid:92f9b340-92c0-4c59-a6f0-fc11d9eb27dc",
+    "kind": "novel",
+    "address": "https://adventures-of-sherlock-holmes.example/",
+    "title": "The Adventures of Sherlock Holmes",
+    "summary": "Twelve cases of the world’s first consulting detective, told by his friend Dr Watson.",
+    "language": "en",
+    "cover": "cover.svg",
+    "cover_alt": "A plain book cover with the title “The Adventures of Sherlock Holmes” and the author’s name.",
+    "tags": [
+      "classic",
+      "mystery",
+      "detective"
+    ],
+    "status": "ongoing",
+    "rating": "teen",
+    "warnings": [
+      "violence",
+      "death"
+    ],
+    "rights": "Public domain (first published 1892). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "links": [],
+    "volumes": [],
+    "offers": [],
+    "credits": []
+  },
+  "copies": {
+    "allowed": true,
+    "bundle": true,
+    "mirrors": [],
+    "p2p": []
+  },
+  "entries": [
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "a-scandal-in-bohemia",
+      "number": 1,
+      "title": "A Scandal in Bohemia",
+      "published": "2026-10-02T19:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-red-headed-league",
+      "number": 2,
+      "title": "The Red-Headed League",
+      "published": "2026-10-09T19:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "a-case-of-identity",
+      "number": 3,
+      "title": "A Case of Identity",
+      "published": "2026-10-16T19:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-boscombe-valley-mystery",
+      "number": 4,
+      "title": "The Boscombe Valley Mystery",
+      "published": "2026-10-23T19:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-five-orange-pips",
+      "number": 5,
+      "title": "The Five Orange Pips",
+      "published": "2027-01-08T19:00:00+00:00"
+    }
+  ],
+  "retiredIds": [],
+  "publishing": {
+    "mainLimit": 3,
+    "archiveSize": 2
+  }
+}

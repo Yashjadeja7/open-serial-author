@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "slug": "pride-and-prejudice",
+  "created": "2026-09-01T09:00:00Z",
+  "novel": {
+    "id": "urn:uuid:02956649-dab6-40b8-aae2-abd7b50fd016",
+    "kind": "novel",
+    "address": "https://janeausten.example/pride-and-prejudice/",
+    "title": "Pride and Prejudice",
+    "summary": "When a rich young man rents the grand house nearby, Mrs Bennet is sure one of her five daughters must marry him. Her second daughter, Elizabeth, has other ideas, especially about his proud friend Mr Darcy.",
+    "language": "en",
+    "cover": "cover.svg",
+    "cover_alt": "A plain book cover with the title “Pride and Prejudice” and the author’s name.",
+    "tags": [
+      "classic",
+      "romance",
+      "comedy of manners"
+    ],
+    "status": "completed",
+    "rating": "all",
+    "warnings": [],
+    "rights": "Public domain (first published 1813). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "links": [],
+    "volumes": [
+      {
+        "id": "volume-1",
+        "number": 1,
+        "title": "Volume I"
+      }
+    ],
+    "offers": [],
+    "credits": []
+  },
+  "copies": {
+    "allowed": true,
+    "bundle": true,
+    "mirrors": [],
+    "p2p": []
+  },
+  "entries": [
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-1",
+      "number": 1,
+      "volume": "volume-1",
+      "title": "Chapter I",
+      "published": "2026-09-05T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-2",
+      "number": 2,
+      "volume": "volume-1",
+      "title": "Chapter II",
+      "published": "2026-09-12T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-3",
+      "number": 3,
+      "volume": "volume-1",
+      "title": "Chapter III",
+      "published": "2026-09-19T10:00:00+01:00"
+    }
+  ],
+  "retiredIds": []
+}

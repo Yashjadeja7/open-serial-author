@@ -1,0 +1,27 @@
+{
+  "name": "Jane Austen",
+  "address": "https://janeausten.example/author.json",
+  "page": "https://janeausten.example/",
+  "bio": "English novelist (1775–1817). Example profile made from public-domain works, for testing Open Serial apps; not connected to any estate or organisation.",
+  "location": "Hampshire, England",
+  "languages": [
+    "en"
+  ],
+  "links": [
+    {
+      "type": "website",
+      "title": "About these editions",
+      "url": "https://janeausten.example/"
+    }
+  ],
+  "otherNovels": [],
+  "keys": [
+    {
+      "id": "main",
+      "public_key": "icNHRSKhmU7MgP3YxnVxJjsWdh3zPnJIc0_YKMdDDO8",
+      "created": "2026-08-01T00:00:00Z",
+      "example": true
+    }
+  ],
+  "signingKey": "main"
+}

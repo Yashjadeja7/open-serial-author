@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "slug": "wonderland",
+  "created": "2026-08-01T09:00:00Z",
+  "novel": {
+    "id": "urn:uuid:eb8b4511-6d75-4129-a56d-60eba0550f11",
+    "kind": "book",
+    "address": "https://lewiscarroll.example/wonderland/",
+    "title": "Alice’s Adventures in Wonderland",
+    "summary": "Alice follows a White Rabbit down a rabbit-hole into a world where nothing behaves as it should.",
+    "language": "en",
+    "cover": "cover.svg",
+    "cover_alt": "A plain book cover with the title “Alice’s Adventures in Wonderland” and the author’s name.",
+    "tags": [
+      "classic",
+      "fantasy",
+      "children"
+    ],
+    "status": "completed",
+    "rating": "all",
+    "warnings": [],
+    "rights": "Public domain (first published 1865). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "links": [],
+    "volumes": [],
+    "offers": [],
+    "credits": [],
+    "related": [
+      {
+        "rel": "sequel",
+        "url": "https://lewiscarroll.example/looking-glass/novel.json",
+        "title": "Through the Looking-Glass"
+      }
+    ]
+  },
+  "copies": {
+    "allowed": true,
+    "bundle": true,
+    "mirrors": [],
+    "p2p": []
+  },
+  "entries": [
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "down-the-rabbit-hole",
+      "number": 1,
+      "title": "Down the Rabbit-Hole",
+      "published": "2026-08-01T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-pool-of-tears",
+      "number": 2,
+      "title": "The Pool of Tears",
+      "published": "2026-08-01T10:00:00+01:00"
+    }
+  ],
+  "retiredIds": []
+}

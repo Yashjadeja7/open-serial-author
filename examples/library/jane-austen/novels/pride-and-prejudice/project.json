@@ -16,10 +16,10 @@
       "romance",
       "comedy of manners"
     ],
-    "status": "completed",
+    "status": "ongoing",
     "rating": "all",
     "warnings": [],
-    "rights": "Public domain (first published 1813). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "rights": "Public domain (first published 1813). This example copy holds the full text of the first chapters, for testing Open Serial apps.",
     "links": [],
     "volumes": [
       {
@@ -44,8 +44,8 @@
       "id": "chapter-1",
       "number": 1,
       "volume": "volume-1",
-      "title": "Chapter I",
-      "published": "2026-09-05T10:00:00+01:00"
+      "title": "Chapter 1",
+      "published": "2026-10-03T10:00:00+01:00"
     },
     {
       "type": "chapter",
@@ -53,8 +53,8 @@
       "id": "chapter-2",
       "number": 2,
       "volume": "volume-1",
-      "title": "Chapter II",
-      "published": "2026-09-12T10:00:00+01:00"
+      "title": "Chapter 2",
+      "published": "2026-10-13T10:00:00+01:00"
     },
     {
       "type": "chapter",
@@ -62,8 +62,44 @@
       "id": "chapter-3",
       "number": 3,
       "volume": "volume-1",
-      "title": "Chapter III",
-      "published": "2026-09-19T10:00:00+01:00"
+      "title": "Chapter 3",
+      "published": "2026-10-24T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-4",
+      "number": 4,
+      "volume": "volume-1",
+      "title": "Chapter 4",
+      "published": "2026-11-03T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-5",
+      "number": 5,
+      "volume": "volume-1",
+      "title": "Chapter 5",
+      "published": "2026-11-14T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-6",
+      "number": 6,
+      "volume": "volume-1",
+      "title": "Chapter 6",
+      "published": "2026-11-24T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-7",
+      "number": 7,
+      "volume": "volume-1",
+      "title": "Chapter 7",
+      "published": "2026-12-05T10:00:00+01:00"
     }
   ],
   "retiredIds": []

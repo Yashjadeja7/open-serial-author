@@ -30,12 +30,31 @@ function fill(el, ...kids) {
   return el;
 }
 
+// Every request goes to the local server, or, in the web version, to the engine running in this page.
 async function api(method, url, body) {
+  if (window.osaLocal) {
+    const r = await window.osaLocal.request(method, url, body);
+    if (r.status >= 400) throw new Error((r.json && r.json.error) || `Something went wrong (${r.status})`);
+    return r.json;
+  }
   const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status})`);
   return data;
 }
+
+// Pictures: a normal address on the local version; in the web version they come from this browser's storage.
+const blobUrls = new Map();
+function setSrc(img, url) {
+  if (!window.osaLocal) { img.src = url; return img; }
+  if (!blobUrls.has(url)) {
+    blobUrls.set(url, window.osaLocal.request('GET', url).then((r) => (r.file ? URL.createObjectURL(new Blob([r.file.bytes], { type: r.file.type })) : '')));
+  }
+  blobUrls.get(url).then((u) => { if (u) img.src = u; });
+  return img;
+}
+const picture = (url, attrs) => setSrc(h('img', attrs), url);
+function forgetPictures() { for (const p of blobUrls.values()) p.then((u) => u && URL.revokeObjectURL(u)); blobUrls.clear(); }
 
 let toastTimer;
 function toast(msg) {
@@ -108,6 +127,21 @@ const STATUSES = [['ongoing', 'Still being written'], ['completed', 'Finished'],
 const KINDS = [['novel', 'A novel, released chapter by chapter'], ['book', 'A finished book, released all at once'], ['articles', 'Articles'], ['documents', 'Documents or records']];
 const WARNINGS = ['violence', 'gore', 'death', 'peril', 'abuse', 'self-harm', 'suicide', 'sexual-content', 'drugs', 'language', 'discrimination'];
 const LINK_TYPES = [['website', 'Website'], ['newsletter', 'Newsletter'], ['community', 'Reader community'], ['support', 'Support me'], ['shop', 'Shop'], ['social', 'Social media'], ['wiki', 'Wiki'], ['other', 'Other']];
+const LICENSES = [
+  ['', 'Choose…'],
+  ['all-rights-reserved', 'All rights reserved: others need to ask you first'],
+  ['CC-BY-4.0', 'Anyone may share and change it, if they credit you (CC BY)'],
+  ['CC-BY-SA-4.0', 'Anyone may share and change it, crediting you and sharing changes the same way (CC BY-SA)'],
+  ['CC-BY-NC-4.0', 'Anyone may share and change it, crediting you, but not to make money (CC BY-NC)'],
+  ['CC-BY-NC-ND-4.0', 'Anyone may share it unchanged, crediting you, but not to make money (CC BY-NC-ND)'],
+  ['CC0-1.0', 'Anyone may do anything with it, no credit needed (CC0)'],
+  ['custom', 'My own terms (link to a page that explains them)'],
+];
+const LICENSE_WORDS = {
+  'all-rights-reserved': 'All rights reserved.', 'CC-BY-4.0': 'Licensed CC BY 4.0.', 'CC-BY-SA-4.0': 'Licensed CC BY-SA 4.0.',
+  'CC-BY-NC-4.0': 'Licensed CC BY-NC 4.0.', 'CC-BY-NC-ND-4.0': 'Licensed CC BY-NC-ND 4.0.', 'CC0-1.0': 'Dedicated to the public domain (CC0 1.0).',
+};
+const RELATIONS = [['sequel', 'Its sequel (comes after this one)'], ['prequel', 'Its prequel (comes before)'], ['new-edition', 'A newer edition of this story'], ['previous-edition', 'An older edition'], ['spin-off', 'A side series'], ['same-world', 'Another story in the same world'], ['based-on', 'The original this fan work is based on']];
 const ROLES = [['translator', 'Translator'], ['editor', 'Editor'], ['illustrator', 'Illustrator'], ['narrator', 'Narrator'], ['author', 'Co-author']];
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'BRL', 'IDR', 'PHP', 'coins'];
 const OFFER_TYPES = {
@@ -220,16 +254,52 @@ function priceEditor(arr, onChange = () => {}) {
 let ws = null; // workspace summary
 let lastResult = null; // last check/publish result
 
-async function loadWs() { ws = await api('GET', '/api/workspace'); return ws; }
+async function loadWs() { ws = await api('GET', 'api/workspace'); return ws; }
+const isWeb = () => ws && ws.mode === 'browser';
+
+// The tablet menu (a drawer) and the web version's banner.
+const menuButton = document.getElementById('menu-button');
+const scrim = document.getElementById('scrim');
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  scrim.hidden = !open;
+  menuButton.setAttribute('aria-expanded', String(open));
+  if (open) document.querySelector('.side-nav a').focus();
+}
+menuButton.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+scrim.addEventListener('click', () => setMenu(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { setMenu(false); menuButton.focus(); } });
+
+function drawChrome() {
+  fill(document.getElementById('mode-banner'), isWeb()
+    ? h('div', { class: 'mode-banner', role: 'note' },
+      h('span', {}, h('strong', {}, 'Web version. '), 'Your work is saved in this browser only. For real publishing, run the app on your computer.'),
+      ws.exists ? h('button', { class: 'quiet', onclick: async () => {
+        if (!confirm('Start over? Everything in this browser’s writing desk is deleted (your seal is kept). This can’t be undone.')) return;
+        try { await api('POST', 'api/reset', {}); location.hash = '#/'; route(); } catch (e) { fail(e); }
+      } }, 'Start over') : null)
+    : null);
+  fill(document.getElementById('sidebar-foot'), isWeb() ? 'Web version · saved in this browser' : `Saved on this computer`);
+}
 
 async function route() {
   if (dirty) await flush(); // leaving a page saves it first
   saver = null;
   dirty = false;
+  setMenu(false);
+  forgetPictures();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-  document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#/' + (parts[0] === 'novel' ? '' : parts[0] || '')));
+  const section = parts[0] === 'novel' ? '' : parts[0] || '';
+  document.querySelectorAll('[data-nav]').forEach((a) => {
+    const on = a.dataset.nav === section;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  $app.classList.toggle('wide', parts[0] === 'novel' && parts[2] === 'entry');
   try {
+    if (window.osaReady) await window.osaReady; // the web version's background script
     await loadWs();
+    drawChrome();
     window.scrollTo(0, 0);
     if (parts[0] === 'profile') return viewProfile();
     if (parts[0] === 'publish') return viewPublish();
@@ -256,48 +326,67 @@ function gettingStarted() {
   ];
   const done = steps.filter((s) => s[1]).length;
   if (done === steps.length) return null;
-  return h('div', { class: 'panel steps' },
-    h('h2', {}, `Getting started · ${done} of ${steps.length} done`),
-    h('ol', {}, steps.map(([label, ok, href]) => h('li', { class: ok ? 'done' : '' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : ''), ok ? h('span', {}, label) : h('a', { href }, label), ok ? h('span', { class: 'sr-only' }, ' (done)') : null))));
+  const pct = Math.round((done / steps.length) * 100);
+  return h('section', { class: 'panel progress-card steps', 'aria-labelledby': 'gs-title' },
+    h('div', { class: 'ring', style: `--p:${pct}`, role: 'img', 'aria-label': `${done} of ${steps.length} steps done` }, h('span', {}, `${done}/${steps.length}`)),
+    h('div', {},
+      h('h2', { id: 'gs-title' }, 'Getting started'),
+      h('ol', {}, steps.map(([label, ok, href]) => h('li', { class: ok ? 'done' : '' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : ''), ok ? h('span', {}, label) : h('a', { href }, label), ok ? h('span', { class: 'sr-only' }, ' (done)') : null)))));
+}
+
+const STATUS_WORDS = { ongoing: 'Ongoing', completed: 'Finished', hiatus: 'On a break' };
+function emptyState(art, title, text, action) {
+  return h('div', { class: 'empty' }, h('div', { class: 'art', 'aria-hidden': 'true' }, art), h('h3', {}, title), h('p', {}, text), action || null);
 }
 
 async function viewHome() {
   if (!ws.exists) {
-    const { examples } = await api('GET', '/api/examples');
+    const { examples } = await api('GET', 'api/examples');
     fill($app,
-      h('h1', {}, 'Welcome'),
-      h('div', { class: 'panel intro' },
-        h('p', { class: 'lead' }, 'Publish your stories as files you own. Readers follow them in any Open Serial reader app, and you can host them anywhere.'),
-        h('p', {}, 'Nothing here goes online until you upload it yourself. You can try anything without worry.'),
-        h('a', { class: 'button big', href: '#/profile' }, 'Start writing')),
+      h('section', { class: 'hero' },
+        h('div', {},
+          h('h1', {}, 'Your story, your files.'),
+          h('p', { class: 'lead' }, 'Write your web novel here and publish it as plain files you own. Readers follow it in any Open Serial reader app, and you can host it anywhere.'),
+          h('p', { class: 'muted' }, 'Nothing goes online until you upload it yourself, so you can try anything without worry.'),
+          h('a', { class: 'button big', href: '#/profile' }, 'Start writing')),
+        h('div', { class: 'hero-art', 'aria-hidden': 'true' },
+          h('div', { class: 'muted' }, 'Chapter 1'),
+          h('p', {}, 'In the city of Seven Bridges, every map was drawn in ink except one.'),
+          h('p', { class: 'muted' }, '✓ Published · sealed · 2,010 words'))),
       h('h2', {}, 'Or look around an example first'),
-      h('div', { class: 'cards' }, examples.map((x) => h('button', { class: 'card example', onclick: async () => {
-        try { await api('POST', '/api/example', { name: x.name }); toast(`Loaded “${x.title}”`); route(); } catch (e) { fail(e); }
-      } }, h('div', {}, h('h3', {}, x.title), h('div', { class: 'small' }, x.blurb), h('div', { class: 'small muted' }, x.novels.join(' · ')))))),
-      h('p', { class: 'muted small' }, `Your work is kept on this computer, in ${ws.dir}`));
+      h('div', { class: 'example-grid' }, examples.map((x) => h('button', { class: 'example-card', onclick: async () => {
+        try { await api('POST', 'api/example', { name: x.name }); toast(`Opened “${x.title}”`); route(); } catch (e) { fail(e); }
+      } }, h('strong', {}, x.title), h('span', { class: 'small' }, x.blurb), h('span', { class: 'small muted' }, x.novels.join(' · '))))),
+      h('p', { class: 'muted small', style: 'margin-top:1.5rem' }, isWeb() ? 'Your work is kept in this browser.' : `Your work is kept on this computer, in ${ws.dir}`));
     return;
   }
   const a = ws.author || {};
   const title = h('input', { type: 'text', 'aria-label': 'Title of your new novel', placeholder: 'Title of your new novel' });
   const create = async () => {
     if (!title.value.trim()) { title.focus(); return toast('Type a title first. You can change it later.'); }
-    try { const p = await api('POST', '/api/novels', { title: title.value }); location.hash = `#/novel/${p.slug}/details`; } catch (e) { fail(e); }
+    try { const p = await api('POST', 'api/novels', { title: title.value }); location.hash = `#/novel/${p.slug}/details`; } catch (e) { fail(e); }
   };
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter') create(); });
+  const card = (n) => h('a', { class: 'novel-card', href: `#/novel/${n.slug}` },
+    n.cover ? picture(`api/novels/${n.slug}/files/${n.cover}`, { class: 'cover', alt: '' }) : h('div', { class: 'cover placeholder', 'aria-hidden': 'true' }, (n.title || '?')[0]),
+    h('div', {},
+      h('h3', {}, n.title),
+      h('div', { class: 'small muted' }, `${n.counts.released} published${n.counts.scheduled ? ` · ${n.counts.scheduled} coming up` : ''}${n.counts.draft ? ` · ${n.counts.draft} draft${n.counts.draft === 1 ? '' : 's'}` : ''}`),
+      h('div', { class: 'chips' },
+        h('span', { class: `chip ${n.status === 'completed' ? 'ok' : 'accent'}` }, STATUS_WORDS[n.status] || 'Ongoing'),
+        n.counts.scheduled ? h('span', { class: 'chip' }, '⏱ Scheduled') : null,
+        !n.counts.released ? h('span', { class: 'chip warn' }, 'Not published yet') : null)));
   fill($app,
-    h('h1', {}, a.name ? `Hello, ${a.name}` : 'My novels'),
+    h('div', { class: 'page-head' }, h('h1', {}, a.name ? `Hello, ${a.name}` : 'My novels')),
     ws.key.has && !ws.key.example && !ws.key.backedUp ? h('div', { class: 'notice bad' }, 'Your seal isn’t backed up yet. ', h('a', { href: '#/profile' }, 'Back it up now'), ' — it only takes a minute.') : null,
     ws.key.example ? h('div', { class: 'notice warn' }, 'This example uses a practice seal that anyone can copy. ', h('a', { href: '#/profile' }, 'Make your own'), ' before you publish for real.') : null,
     gettingStarted(),
-    ws.novels.length ? h('div', { class: 'cards' }, ws.novels.map((n) => h('a', { class: 'card', href: `#/novel/${n.slug}` },
-      n.cover ? h('img', { src: `/api/novels/${n.slug}/files/${n.cover}`, alt: '' }) : h('div', { class: 'cover-placeholder', 'aria-hidden': 'true' }, '📖'),
-      h('div', {}, h('h3', {}, n.title), h('div', { class: 'small muted' }, [
-        `${n.counts.released} published`,
-        n.counts.scheduled ? `${n.counts.scheduled} coming up` : null,
-        n.counts.draft ? `${n.counts.draft} draft${n.counts.draft === 1 ? '' : 's'}` : null,
-      ].filter(Boolean).join(' · ')))))) : null,
-    h('div', { class: 'panel' }, h('h2', {}, ws.novels.length ? 'Start another novel' : 'Start your first novel'),
-      h('div', { class: 'row' }, title, h('button', { class: 'shrink', onclick: create }, 'Create'))));
+    h('h2', {}, 'My novels'),
+    ws.novels.length
+      ? h('div', { class: 'novel-grid' }, ws.novels.map(card),
+        h('div', { class: 'novel-card new-card' }, h('strong', {}, 'Start another novel'), title, h('button', { onclick: create }, 'Create')))
+      : emptyState('📖', 'Your first novel starts here', 'Give it a title. You can change everything later, and nothing is published until you say so.',
+        h('div', { class: 'row', style: 'max-width:28rem;margin:0 auto' }, title, h('button', { class: 'shrink', onclick: create }, 'Create'))));
 }
 
 // ---------- profile and seal ----------
@@ -309,7 +398,7 @@ function viewProfile() {
   saver = async () => {
     const out = { ...a };
     if (out.address && !/\.json$/.test(out.address.trim())) out.address = out.address.trim().replace(/\/?$/, '/') + 'author.json';
-    await api('PUT', '/api/author', out);
+    await api('PUT', 'api/author', out);
   };
   if (!a.address && a.name === '') a.address = '';
   const nameBox = text(a, 'name', { max: 200, placeholder: 'Your name or pen name', onchange: () => {
@@ -319,36 +408,42 @@ function viewProfile() {
   const addrBox = text(a, 'address', { type: 'url', placeholder: 'https://your-name.example/author.json', onchange: () => { a.addressTouched = true; } });
   const avatarInput = h('input', { type: 'file', accept: 'image/*', onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { await flush(); await api('POST', '/api/author/avatar', { name: f.name, data: await fileToBase64(f) }); toast('Picture saved'); route(); } catch (err) { fail(err); }
+    try { await flush(); await api('POST', 'api/author/avatar', { name: f.name, data: await fileToBase64(f) }); toast('Picture saved'); route(); } catch (err) { fail(err); }
   } });
 
   let keyPanel;
-  if (!k.has) {
+  if (ws.signing === 'unsupported') {
+    keyPanel = h('div', { class: 'notice warn' }, 'This browser can’t make seals, so your files will be published without one. A newer browser can, and so can the app on your computer.');
+  } else if (!k.has) {
     keyPanel = h('div', {},
       h('p', {}, 'Your seal works like the wax seal on an old letter. Reader apps use it to check that your novel really comes from you and that nobody has changed a word, even when someone shares a copy.'),
-      h('button', { class: 'big', onclick: async () => { try { await flush(); await api('POST', '/api/keys/new', {}); toast('Seal made. Now keep a backup!'); route(); } catch (e) { fail(e); } } }, 'Make my seal'));
+      h('button', { class: 'big', onclick: async () => { try { await flush(); await api('POST', 'api/keys/new', {}); toast('Seal made. Now keep a backup!'); route(); } catch (e) { fail(e); } } }, 'Make my seal'));
   } else if (k.example) {
     keyPanel = h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, 'This is a practice seal. '), 'It comes with the example and anyone can copy it, so it proves nothing. Make your own before you publish for real.'),
-      h('button', { onclick: async () => { try { await api('POST', '/api/keys/new', {}); toast('Your own seal is ready. Now keep a backup!'); route(); } catch (e) { fail(e); } } }, 'Make my own seal'));
+      h('button', { onclick: async () => { try { await api('POST', 'api/keys/new', {}); toast('Your own seal is ready. Now keep a backup!'); route(); } catch (e) { fail(e); } } }, 'Make my own seal'));
   } else if (!k.present) {
     keyPanel = h('div', { class: 'notice bad' }, 'Your seal isn’t on this computer. Use your backup file below to bring it back.');
   } else if (!k.backedUp) {
     keyPanel = h('div', { class: 'notice bad' },
       h('p', {}, h('strong', {}, 'Please keep a backup of your seal now.')),
-      h('p', {}, 'If this computer breaks and you have no backup, you can’t sign as yourself again, and readers will be told your seal changed. Keep the file private: anyone who has it can sign as you.'),
-      h('ol', {}, h('li', {}, 'Click “Save backup file”.'), h('li', {}, 'Move the file somewhere safe and private: a password manager, or a USB stick kept in a drawer. Not in your novel folder, and not online.'), h('li', {}, 'Come back and click “I’ve put it somewhere safe”.')),
+      h('p', {}, 'If this computer (or browser) breaks and you have no backup, you can’t seal stories as yourself again, and readers will be told your seal changed. Keep the file private: anyone who has it can seal stories as you.'),
+      h('ol', {},
+        h('li', {}, 'Click “Save backup file”.'),
+        h('li', {}, 'Move the file somewhere safe and private: a password manager, or a USB stick kept in a drawer. Not in your novel folder, and not online.'),
+        h('li', {}, 'Think about keeping a second copy where a trusted person could reach it (for example with your important papers), so someone can look after your stories if you ever can’t.'),
+        h('li', {}, 'Come back and click “I’ve put it somewhere safe”.')),
       h('div', { class: 'row' },
         h('button', { class: 'shrink', onclick: async () => {
           try {
-            const b = await api('POST', '/api/keys/backup', {});
+            const b = await api('POST', 'api/keys/backup', {});
             const url = URL.createObjectURL(new Blob([b.text], { type: 'text/plain' }));
             h('a', { href: url, download: b.filename }).click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
           } catch (e) { fail(e); }
         } }, 'Save backup file'),
-        h('button', { class: 'plain shrink', onclick: async () => { try { await api('POST', '/api/keys/backed-up', {}); toast('Thank you!'); route(); } catch (e) { fail(e); } } }, 'I’ve put it somewhere safe')));
+        h('button', { class: 'plain shrink', onclick: async () => { try { await api('POST', 'api/keys/backed-up', {}); toast('Thank you!'); route(); } catch (e) { fail(e); } } }, 'I’ve put it somewhere safe')));
   } else {
-    keyPanel = h('div', { class: 'notice good' }, '✓ Your seal is ready and backed up. Every time you publish, your novels are signed automatically.');
+    keyPanel = h('div', { class: 'notice good' }, '✓ Your seal is ready and backed up. Every time you publish, your novels are sealed automatically.');
   }
   const restoreBox = h('textarea', { rows: 2, 'aria-label': 'Backup file contents', placeholder: 'Open your backup file and paste everything in it here' });
 
@@ -358,50 +453,66 @@ function viewProfile() {
       h('h2', {}, 'About you'),
       field('Name', nameBox, 'Your pen name is fine.'),
       field('About you', text(a, 'bio', { multiline: true, max: 5000, placeholder: 'A few lines readers see on your profile' })),
-      field('Picture', h('div', { class: 'row' }, a.avatar ? h('img', { class: 'shrink', src: `/api/profile-files/${a.avatar}`, alt: '', style: 'width:4rem;height:4rem;border-radius:50%;object-fit:cover' }) : null, avatarInput)),
+      field('Picture', h('div', { class: 'row' }, a.avatar ? picture(`api/profile-files/${a.avatar}`, { class: 'shrink avatar', alt: '' }) : null, avatarInput)),
       a.avatar ? field('Describe your picture', text(a, 'avatar_alt', { placeholder: 'For readers who can’t see it' })) : null,
       h('h3', {}, 'Your links'), h('p', { class: 'hint' }, 'Website, newsletter, reader community, support page, shop, social media.'), linksEditor(a.links),
       h('details', {}, h('summary', {}, 'Web address of your profile and more'),
         field('Where your profile will live', addrBox, 'The web address of your author.json file. Use a domain you own: if a website ever drops your novel, readers can find you again here. An address ending in .example is pretend, for trying things out.'),
         field('Your web page', text(a, 'page', { type: 'url', placeholder: 'https://your-name.example/' })),
-        h('div', { class: 'row' }, field('Where you live', text(a, 'location', { placeholder: 'optional' })), field('Languages you write in', commaList(a, 'languages', 'en, hi'))),
+        h('div', { class: 'row' }, field('Where you live', text(a, 'location', { placeholder: 'optional' }), 'Optional. Leave it empty if you write under a pen name.'), field('Languages you write in', commaList(a, 'languages', 'en, hi'))),
+        field('Contact for rights questions', text(a, 'rights_contact', { placeholder: 'rights@your-name.example or https://…' }), 'Optional. An email address or web page where people can ask to translate or adapt your work, or report a copy.'),
         field('Novels you publish somewhere else', lineList(a, 'otherNovels', 'https://elsewhere.example/my-old-story/novel.json'), 'One web address per line. Novels you make here are listed automatically.'))),
     h('div', { class: 'panel' }, h('h2', {}, 'Your seal'), keyPanel,
       h('details', {}, h('summary', {}, 'Moving to a new computer? Bring your seal back'),
-        restoreBox, h('button', { onclick: async () => { try { await api('POST', '/api/keys/import', { seed: restoreBox.value }); toast('Seal restored'); route(); } catch (e) { fail(e); } } }, 'Bring it back'))),
+        restoreBox, h('button', { onclick: async () => { try { await api('POST', 'api/keys/import', { seed: restoreBox.value }); toast('Seal restored'); route(); } catch (e) { fail(e); } } }, 'Bring it back'))),
+    h('div', { class: 'panel' }, h('h2', {}, 'Privacy'),
+      checkbox(a, 'hideTimeZone', 'Hide my time zone'),
+      h('p', { class: 'hint indent' }, 'Release times are then written in world time (UTC), so they don’t hint at where you live. Readers’ apps still show them in each reader’s own time.'),
+      h('p', {}, 'Pictures you publish are always cleaned first: hidden details such as the camera, the date and the place a photo was taken are removed.'),
+      h('details', {}, h('summary', {}, h('strong', {}, 'Writing under a pen name? What could give you away')),
+        h('p', {}, 'Nothing here ever asks for your real name. When a reader app shows your novel as “verified”, it only means the same person runs the story and this profile. It never reveals who you are. A few things can still connect a pen name to you:'),
+        h('ul', {},
+          h('li', {}, h('strong', {}, 'Your website’s address. '), 'Who owns a web address is often public. Turn on your registrar’s privacy option, or use an address from your web host instead of your own.'),
+          h('li', {}, h('strong', {}, 'Your time zone. '), 'Times like “+05:30” hint at your country. Tick “Hide my time zone” above.'),
+          h('li', {}, h('strong', {}, 'Photos. '), 'Phones store where a photo was taken. This app removes that from every picture it publishes, but pictures you upload elsewhere may still have it.'),
+          h('li', {}, h('strong', {}, 'Your profile. '), '“Where you live” and links to personal accounts are all optional. Leave them out.'),
+          h('li', {}, h('strong', {}, 'Sharing between pen names. '), 'Using the same seal, website, links or payment account for two pen names connects them. Keep each pen name in its own workspace, with its own seal.'),
+          h('li', {}, h('strong', {}, 'Getting paid. '), 'Readers never see who receives the money, but the payment service must know, by law.'),
+          h('li', {}, h('strong', {}, 'Your writing style and posting habits '), 'can be recognised. Nothing can hide those.'),
+          h('li', {}, h('strong', {}, 'Planning ahead. '), 'Keep a copy of your seal backup where a trusted person could reach it, and choose a licence for each story, so your stories can be looked after if you can’t.')))),
     h('div', { class: 'sticky-actions' }, saveStatus(), h('span', { style: 'flex:1' }), h('a', { class: 'button plain', href: '#/' }, 'Done')));
 }
 
 // ---------- novel ----------
 
 async function viewNovel(slug, tab) {
-  const data = await api('GET', `/api/novels/${slug}`);
+  const data = await api('GET', `api/novels/${slug}`);
   const proj = data.project;
   const nv = proj.novel;
   saver = async () => {
     if (nv.address) nv.address = nv.address.trim().replace(/\/?$/, '/');
-    const saved = await api('PUT', `/api/novels/${slug}`, proj);
+    const saved = await api('PUT', `api/novels/${slug}`, proj);
     proj.retiredIds = saved.retiredIds;
   };
   const tabs = [['chapters', 'Chapters'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['copies', 'Keeping it safe']];
   const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   fill($app,
-    h('p', { class: 'small' }, h('a', { href: '#/' }, '← My novels')),
-    h('h1', {}, nv.title),
+    h('div', { class: 'crumb' }, h('a', { href: '#/' }, '← My novels')),
+    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…')),
     h('nav', { class: 'tabs', 'aria-label': 'Parts of this novel' }, tabs.map(([t, l]) => h('a', { href: `#/novel/${slug}/${t}`, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'page' : null }, l))),
     body,
-    h('div', { class: 'sticky-actions' }, saveStatus(), h('span', { style: 'flex:1' }), h('a', { class: 'button plain', href: '#/publish' }, 'Publish…')));
+    h('div', { class: 'sticky-actions' }, saveStatus()));
 }
 
 function statusText(e) {
-  if (!e.published) return h('span', { class: 'badge b-draft' }, 'Draft');
-  if (isFuture(e.published)) return h('span', { class: 'badge b-scheduled' }, `Coming ${fmtDate(e.published)}`);
-  return h('span', { class: 'badge b-released' }, `Published ${fmtDate(e.published)}`);
+  if (!e.published) return h('span', { class: 'chip' }, 'Draft');
+  if (isFuture(e.published)) return h('span', { class: 'chip accent' }, `⏱ ${fmtDate(e.published)}`);
+  return h('span', { class: 'chip ok' }, `Published ${new Date(e.published).toLocaleDateString(undefined, { dateStyle: 'medium' })}`);
 }
 function accessText(e) {
   if (e.type === 'notice' || e.access !== 'locked') return null;
   if (e.free_on && !isFuture(e.free_on)) return null;
-  return h('span', { class: 'badge b-locked' }, '🔒 Early access');
+  return h('span', { class: 'chip warn' }, '🔒 Early access');
 }
 const entryLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? `${e.label || 'Side story'}` : `Chapter ${e.number}`);
 
@@ -409,7 +520,7 @@ function novelChapters(proj, data, slug) {
   const add = (type) => async () => {
     try {
       await flush();
-      const e = await api('POST', `/api/novels/${slug}/entries`, { type });
+      const e = await api('POST', `api/novels/${slug}/entries`, { type });
       location.hash = `#/novel/${slug}/entry/${e.id}`;
     } catch (err) { fail(err); }
   };
@@ -418,15 +529,17 @@ function novelChapters(proj, data, slug) {
   const notices = proj.entries.filter((e) => e.type === 'notice').sort((a, b) => Date.parse(b.published || 0) - Date.parse(a.published || 0));
   const row = (e) => h('li', { class: 'entry-row' },
     h('a', { href: `#/novel/${slug}/entry/${e.id}` }, h('span', { class: 'muted small' }, entryLabel(e)), h('strong', {}, e.title)),
-    h('span', { class: 'meta' }, statusText(e), accessText(e), vols.get(e.volume) ? h('span', { class: 'small muted' }, vols.get(e.volume)) : null, h('span', { class: 'small muted' }, data.words[e.id] ? `${data.words[e.id]} words` : 'empty')));
+    h('span', { class: 'meta' }, statusText(e), accessText(e), vols.get(e.volume) ? h('span', { class: 'small muted' }, vols.get(e.volume)) : null, h('span', { class: 'small muted' }, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty')));
   return h('div', {},
-    h('div', { class: 'row', style: 'margin-bottom:1rem' },
-      h('button', { class: 'shrink', onclick: add('chapter') }, '+ New chapter'),
-      h('button', { class: 'plain shrink', onclick: add('extra') }, '+ Side story'),
-      h('button', { class: 'plain shrink', onclick: add('notice') }, '+ News for readers')),
-    h('div', { class: 'panel' }, h('h2', {}, 'Story'), story.length ? h('ul', { class: 'entries' }, story.map(row)) : h('p', { class: 'muted' }, 'No chapters yet. Click “New chapter” to start writing.')),
-    h('div', { class: 'panel' }, h('h2', {}, 'News for readers'), h('p', { class: 'hint' }, 'Announcements like a new schedule, a break, or a thank-you. Readers see them as news, not as chapters.'),
-      notices.length ? h('ul', { class: 'entries' }, notices.map(row)) : h('p', { class: 'muted' }, 'Nothing yet.')));
+    h('div', { class: 'actions-row' },
+      h('button', { onclick: add('chapter') }, '+ New chapter'),
+      h('button', { class: 'plain', onclick: add('extra') }, '+ Side story'),
+      h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers')),
+    story.length
+      ? h('section', { class: 'panel' }, h('h2', {}, 'Story'), h('ul', { class: 'entries' }, story.map(row)))
+      : emptyState('✍️', 'No chapters yet', 'Start your first chapter. It stays a private draft until you choose to publish it.', h('button', { onclick: add('chapter') }, 'Write chapter 1')),
+    h('section', { class: 'panel' }, h('h2', {}, 'News for readers'), h('p', { class: 'hint' }, 'Announcements like a new schedule, a break, or a thank-you. Readers see them as news, not as chapters.'),
+      notices.length ? h('ul', { class: 'entries' }, notices.map(row)) : h('p', { class: 'muted' }, 'No news yet.')));
 }
 
 function novelDetails(proj, slug) {
@@ -436,7 +549,7 @@ function novelDetails(proj, slug) {
     const f = e.target.files[0]; if (!f) return;
     try {
       await flush();
-      await api('POST', `/api/novels/${slug}/files`, { kind: 'cover', name: f.name, data: await fileToBase64(f) });
+      await api('POST', `api/novels/${slug}/files`, { kind: 'cover', name: f.name, data: await fileToBase64(f) });
       toast('Cover saved'); route();
     } catch (err) { fail(err); }
   } });
@@ -448,7 +561,7 @@ function novelDetails(proj, slug) {
       field('Is it finished?', select(nv, 'status', STATUSES))),
     h('div', { class: 'panel' }, h('h2', {}, 'Cover'),
       h('div', { class: 'row' },
-        nv.cover ? h('img', { class: 'shrink', src: `/api/novels/${slug}/files/${nv.cover}?t=${Date.now()}`, alt: '', style: 'width:8rem;border-radius:6px' }) : null,
+        nv.cover ? picture(`api/novels/${slug}/files/${nv.cover}?t=${Date.now()}`, { class: 'shrink cover-preview', alt: '' }) : null,
         h('div', {},
           field(nv.cover ? 'Choose a different cover' : 'Choose a cover picture', coverInput, 'A picture file under 2 MB.'),
           nv.cover ? field('Describe the cover in words', text(nv, 'cover_alt', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “A white lighthouse on a dark marsh at night”' }), 'Needed: read aloud to readers who can’t see it.') : null))),
@@ -456,9 +569,14 @@ function novelDetails(proj, slug) {
       field('Age rating', select(nv, 'rating', RATINGS)),
       field('Content warnings', warningsPicker(nv, 'warnings'), 'Tick anything readers might want to know before they start.'),
       field('Genres and tags', commaList(nv, 'tags', 'fantasy, mystery, slow burn'), 'Separate with commas.')),
-    h('div', { class: 'panel' }, h('h2', {}, 'Your rights'),
-      field('How may others use your story?', text(nv, 'rights', { multiline: true, max: 2000, rows: 2, placeholder: '© 2026 Your Name. All rights reserved.' }), 'Reader apps show this. If you’re not sure, “© year, your name. All rights reserved.” is fine.')),
-    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, ' — web address, language, volumes, links, credits')),
+    rightsPanel(nv),
+    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, ' — web address, language, volumes, links, connected stories, credits')),
+      h('h3', {}, 'Connected stories'), h('p', { class: 'hint' }, 'A sequel, an earlier edition, another story in the same world, or the original a fan work is based on.'),
+      listEditor(nv.related = nv.related || [], (r, remove) => h('div', { class: 'row' },
+        field('It is…', select(r, 'rel', RELATIONS)),
+        field('Its web address', text(r, 'url', { type: 'url', placeholder: 'https://…/novel.json' })),
+        field('Its title', text(r, 'title', { max: 300, placeholder: 'optional' })), removeBtn(remove)),
+      () => ({ rel: 'sequel', url: '' }), '+ Add a connected story'),
       field('Web address', text(nv, 'address', { type: 'url', placeholder: 'https://my-novel.example/' }), isPretend(nv.address)
         ? 'This is a pretend address for trying things out. Before you publish for real, change it to the web address where you will upload your files.'
         : 'Where you will upload your files. Readers follow this address.'),
@@ -477,6 +595,32 @@ function novelDetails(proj, slug) {
         field('Name', text(c, 'name', { max: 200 })), field('Role', select(c, 'role', ROLES)), field('Web page', text(c, 'url', { type: 'url', placeholder: 'optional' })), removeBtn(remove)),
       () => ({ name: '', role: 'translator' }), '+ Add a person'),
       h('p', { class: 'hint' }, `Permanent id: ${nv.id}. Made once; it never changes, even if you move your novel.`)));
+}
+
+// identity §4: what others may do with the story, in words and as a licence apps understand.
+function rightsPanel(nv) {
+  nv.license = nv.license || {};
+  const year = new Date().getFullYear();
+  const who = (ws.author && ws.author.name) || 'Your Name';
+  const rightsBox = text(nv, 'rights', { multiline: true, max: 2000, rows: 2, placeholder: `© ${year} ${who}. All rights reserved.` });
+  const urlBox = field('Web page with your terms', text(nv.license, 'url', { type: 'url', placeholder: 'https://…' }));
+  urlBox.hidden = nv.license.id !== 'custom';
+  const pick = select(nv.license, 'id', LICENSES, { onchange: () => {
+    urlBox.hidden = nv.license.id !== 'custom';
+    if (nv.license.id !== 'custom') delete nv.license.url;
+    // Fill in the words to match, unless the author already wrote their own.
+    const words = LICENSE_WORDS[nv.license.id];
+    const current = (nv.rights || '').trim();
+    if (words && (!current || Object.values(LICENSE_WORDS).some((w) => current.endsWith(w)))) {
+      nv.rights = rightsBox.value = `© ${year} ${who}. ${words}`;
+    }
+  } });
+  return h('div', { class: 'panel' }, h('h2', {}, 'Your rights'),
+    h('p', { class: 'hint' }, 'You keep the copyright to your story. Here you say what readers and others may do with it.'),
+    field('What may others do?', pick, 'Reader apps explain your choice to readers in plain words.'),
+    urlBox,
+    field('In your own words', rightsBox, 'Reader apps show this too.'),
+    field('Contact for rights questions', text(nv, 'rights_contact', { placeholder: 'rights@your-name.example or https://…' }), 'Optional. Where people can ask to translate or adapt this story, or report a copy.'));
 }
 
 // What a reader app would see, to work out the ways to unlock each chapter (monetization §3).
@@ -603,7 +747,7 @@ function novelCopies(proj, slug) {
       rep && rep.bundle ? h('p', {}, `Last one made: ${kb(rep.bundle.size)}.`) : null,
       h('button', { class: 'plain', onclick: async () => {
         try {
-          const r = await api('POST', `/api/novels/${slug}/verify-bundle`, {});
+          const r = await api('POST', `api/novels/${slug}/verify-bundle`, {});
           fill(verifyOut, r.ok ? h('div', { class: 'notice good' }, `✓ The file checks out (${kb(r.size)}, ${r.files.length} files): sealed by you, nothing changed, no paid text inside.`) : h('div', { class: 'notice bad' }, 'Problems: ', r.problems.join('; ')));
         } catch (e) { fill(verifyOut, h('div', { class: 'notice warn' }, e.message.includes('no bundle') ? 'Publish first: there is no file yet.' : e.message)); }
       } }, 'Check it like a reader app would'), verifyOut),
@@ -617,7 +761,7 @@ function novelCopies(proj, slug) {
 // ---------- chapter editor ----------
 
 async function viewEntry(slug, id) {
-  const [data, t] = await Promise.all([api('GET', `/api/novels/${slug}`), api('GET', `/api/novels/${slug}/texts/${id}`)]);
+  const [data, t] = await Promise.all([api('GET', `api/novels/${slug}`), api('GET', `api/novels/${slug}/texts/${id}`)]);
   const proj = data.project;
   const e = proj.entries.find((x) => x.id === id);
   if (!e) throw new Error('That chapter doesn’t exist any more.');
@@ -630,8 +774,8 @@ async function viewEntry(slug, id) {
   saver = async () => {
     const sendText = textDirty;
     textDirty = false;
-    await api('PUT', `/api/novels/${slug}`, proj);
-    if (sendText) await api('PUT', `/api/novels/${slug}/texts/${id}`, { text: area.value }).catch((err) => { textDirty = true; throw err; });
+    await api('PUT', `api/novels/${slug}`, proj);
+    if (sendText) await api('PUT', `api/novels/${slug}/texts/${id}`, { text: area.value }).catch((err) => { textDirty = true; throw err; });
   };
 
   const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; } });
@@ -646,12 +790,12 @@ async function viewEntry(slug, id) {
     preview.innerHTML = md.render(md.parse(src)); // escapes everything; pictures only through <img>
     for (const img of preview.querySelectorAll('img')) {
       const s = img.getAttribute('src');
-      if (md.isRelativeLink(s) && /^images\//.test(s)) img.src = `/api/novels/${slug}/files/${s}`;
+      if (md.isRelativeLink(s) && /^images\//.test(s)) setSrc(img, `api/novels/${slug}/files/${s}`);
       else img.removeAttribute('src');
     }
-    if (!src.trim()) preview.append(h('p', { class: 'muted' }, 'Your text will appear here as readers will see it.'));
+    if (!src.trim()) preview.append(h('p', { class: 'placeholder' }, 'Your words will appear here, as readers will see them.'));
     const st = md.stats(src);
-    stats.textContent = `${st.words} words`;
+    stats.textContent = `${st.words.toLocaleString()} words · about ${Math.max(1, Math.round(st.words / 230))} min read`;
     const lint = md.lint(src);
     fill(problems, lint.length
       ? h('div', { class: 'panel' }, h('h3', {}, 'Things to look at'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
@@ -687,7 +831,7 @@ async function viewEntry(slug, id) {
       if (!f) return toast('Choose a picture first');
       if (!picDesc.value.trim()) { picDesc.focus(); return toast('Please describe the picture in a few words'); }
       try {
-        const r = await api('POST', `/api/novels/${slug}/files`, { kind: 'image', name: f.name, data: await fileToBase64(f) });
+        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', name: f.name, data: await fileToBase64(f) });
         insertLine(`![${picDesc.value.trim().replace(/[\[\]]/g, '')}](${r.name})`)();
         picBox.hidden = true; picDesc.value = ''; picFile.value = '';
       } catch (err) { fail(err); }
@@ -696,6 +840,7 @@ async function viewEntry(slug, id) {
     h('button', { type: 'button', title: 'Bold', 'aria-label': 'Bold', onclick: wrap('**') }, h('b', {}, 'B')),
     h('button', { type: 'button', title: 'Italic', 'aria-label': 'Italic', onclick: wrap('*') }, h('i', {}, 'I')),
     h('button', { type: 'button', title: 'Underline', 'aria-label': 'Underline', onclick: wrap('++') }, h('u', {}, 'U')),
+    h('span', { class: 'sep', 'aria-hidden': 'true' }),
     h('button', { type: 'button', onclick: prefixLines('# ') }, 'Heading'),
     h('button', { type: 'button', onclick: insertLine('* * *') }, 'Scene break'),
     h('button', { type: 'button', title: 'For letters, signs, messages, status windows', onclick: prefixLines('> ') }, 'Letter or message'),
@@ -744,7 +889,8 @@ async function viewEntry(slug, id) {
       h('p', { class: 'hint' }, `Readers get the new text next time you publish. ${e.released.revision ? `This is version ${e.released.revision.number}.` : ''}`),
       field('What did you change? (optional)', text(e.pending, 'note', { max: 500, placeholder: 'Fixed a few typos' })),
       checkbox(e.pending, 'major', 'This changes the story — tell readers it was revised. Leave unticked for typos and small fixes.')) : null,
-    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? ' — notes' : ' — number, volume, warnings, author’s notes')),
+    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? ' — notes' : ' — teaser, number, volume, warnings, author’s notes')),
+      isNotice ? null : field('Teaser or “previously on…”', text(e, 'summary', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “Wren follows the dotted bridge, and the fox finally speaks.”' }), 'Optional. One or two lines readers see before they open it. Plain text, and keep it spoiler-free.'),
       isNotice ? null : h('div', { class: 'row' },
         field('Number', text(e, 'number', { type: 'number', number: true }), 'Its place in the story. 3.5 puts it between 3 and 4.'),
         e.type === 'extra' ? field('Shown as', text(e, 'label', { max: 50, placeholder: 'Side Story' }), 'Instead of “Chapter”.') : null,
@@ -766,22 +912,36 @@ async function viewEntry(slug, id) {
     try {
       proj.entries = proj.entries.filter((x) => x.id !== e.id);
       clearTimeout(saveTimer); dirty = false;
-      await api('PUT', `/api/novels/${slug}`, proj);
+      await api('PUT', `api/novels/${slug}`, proj);
       location.hash = `#/novel/${slug}`;
     } catch (err) { fail(err); }
   };
 
+  // Phones and tablets: one pane at a time, switched with "Write" / "Preview".
+  const page = h('div', { class: 'editor-page' });
+  const tabWrite = h('button', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: () => showPane(false) }, 'Write');
+  const tabPreview = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: () => showPane(true) }, 'Preview');
+  const showPane = (preview) => {
+    page.classList.toggle('show-preview', preview);
+    tabWrite.setAttribute('aria-selected', String(!preview));
+    tabPreview.setAttribute('aria-selected', String(preview));
+  };
+  fill(page,
+    h('section', { class: 'write-area', 'aria-label': 'Write' },
+      h('div', { class: 'paper' }, toolbar, area),
+      h('p', { class: 'hint' }, 'Leave a blank line between paragraphs. No need to repeat the title at the top.'),
+      picBox),
+    h('section', { class: 'preview-area', 'aria-label': 'Preview' },
+      h('div', { class: 'paper' }, h('div', { class: 'preview-head' }, h('span', { class: 'small muted' }, 'How readers will see it'), stats), preview)),
+    h('aside', { class: 'settings-area', 'aria-label': 'Chapter settings' }, problems, settings));
+
   fill($app,
-    h('p', { class: 'small' }, h('a', { href: `#/novel/${slug}` }, `← ${proj.novel.title}`)),
+    h('div', { class: 'crumb' }, h('a', { href: `#/novel/${slug}` }, `← ${proj.novel.title}`)),
     h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
     h('div', { class: 'small muted' }, isNotice ? 'News for readers' : entryLabel(e)),
     titleBox,
-    picBox,
-    h('div', { class: 'editor' },
-      h('div', {}, toolbar, area, h('p', { class: 'hint' }, 'Leave a blank line between paragraphs. No need to repeat the title at the top.')),
-      h('div', { class: 'preview-col' }, h('div', { class: 'row tight' }, h('span', { class: 'small muted' }, 'How readers will see it'), stats), preview)),
-    problems,
-    settings,
+    h('div', { class: 'pane-tabs', role: 'tablist', 'aria-label': 'Write or preview' }, tabWrite, tabPreview),
+    page,
     h('div', { class: 'sticky-actions' }, saveStatus(), h('span', { style: 'flex:1' }), h('a', { class: 'button plain', href: `#/novel/${slug}` }, 'Back to chapters'), h('button', { class: 'danger', onclick: del }, 'Delete')));
   drawRelease();
   drawAccess();
@@ -800,53 +960,101 @@ function fixLink(p) {
   return `#/novel/${p.slug}/details`;
 }
 
+// Published files, grouped by web address: { "novel.example": [{ name, size }] }
+function groupFiles(files) {
+  const groups = new Map();
+  for (const f of files || []) {
+    const i = f.path.indexOf('/');
+    const host = f.path.slice(0, i);
+    if (!groups.has(host)) groups.set(host, []);
+    groups.get(host).push({ name: f.path.slice(i + 1), size: f.size });
+  }
+  return groups;
+}
+
 function viewPublish() {
-  const out = h('div', {});
+  const out = h('div', { 'aria-live': 'polite' });
   const problemList = (list) => h('ul', { class: 'problems' }, list.map((p) => {
     const link = fixLink(p);
     return h('li', { class: p.level }, h('span', { class: 'where' }, `${p.where}: `), p.message, link ? h('span', {}, ' ', h('a', { href: link }, 'Fix this')) : null);
   }));
+  const download = async () => {
+    if (!window.osaLocal) return h('a', { href: 'api/export.zip', download: 'my-published-files.zip' }).click();
+    const r = await window.osaLocal.request('GET', 'api/export.zip');
+    if (!r.file) return toast((r.json && r.json.error) || 'Publish first.');
+    const url = URL.createObjectURL(new Blob([r.file.bytes], { type: 'application/zip' }));
+    h('a', { href: url, download: 'my-published-files.zip' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  // The web version previews from memory; the local version from its pretend web host.
+  const previewLink = (rep) => window.osaLocal
+    ? h('button', { class: 'plain shrink', onclick: () => { const u = window.osaLocal.preview(rep.folder); if (u) window.open(u, '_blank', 'noopener'); } }, `Preview “${rep.title}”`)
+    : h('a', { class: 'button plain shrink', href: `sites/${rep.folder}`, target: '_blank', rel: 'noopener' }, `Preview “${rep.title}”`);
   const show = (r, published) => {
     lastResult = r;
     const errors = r.problems.filter((p) => p.level === 'error');
     const warnings = r.problems.filter((p) => p.level === 'warning');
     const notes = r.problems.filter((p) => p.level === 'note');
+    const groups = groupFiles(r.files);
+    const total = (r.files || []).reduce((n, f) => n + f.size, 0);
+    const chapters = r.reports.reduce((n, rep) => n + rep.released, 0);
+    const allSealed = r.reports.every((x) => x.signed);
     fill(out,
       published && r.written
-        ? h('div', { class: 'notice good big-notice' },
-          h('h2', {}, '✓ Your files are ready'),
-          h('p', {}, 'Everything readers need is in one folder on this computer. Nothing is online yet.'),
-          h('button', { onclick: () => api('POST', '/api/open-export', {}).catch(fail) }, 'Show my files'),
-          h('h3', {}, 'To put it online'),
-          h('ol', {},
-            h('li', {}, 'Inside the folder there is one folder per web address (for example your novel’s and your profile’s).'),
-            h('li', {}, 'Upload the contents of each one to that web address, using your web host’s upload page.'),
-            h('li', {}, 'Upload in this order: first the chapters, news and pictures, then everything else, and last of all the two story files (novel.json and novel.json.sig). That way a reader checking in the middle never finds a chapter that isn’t there yet.'),
-            h('li', {}, 'Ask your host to allow other sites to read your files (the setting is called “CORS”, value “*”), so web reader apps can load them.'),
-            h('li', {}, 'Never upload your seal backup or this app’s workspace: only the files in this folder.')))
+        ? h('section', { class: 'success' },
+          h('h2', {}, h('span', { class: 'badge-ok', 'aria-hidden': 'true' }, '✓'), 'Your files are ready'),
+          h('p', {}, isWeb()
+            ? 'Everything readers need is in one ZIP file. Nothing is online yet.'
+            : 'Everything readers need is in one folder on this computer. Nothing is online yet.'),
+          h('div', { class: 'stats' },
+            h('div', { class: 'stat' }, h('strong', {}, String(r.reports.length)), h('span', {}, r.reports.length === 1 ? 'novel' : 'novels')),
+            h('div', { class: 'stat' }, h('strong', {}, String(chapters)), h('span', {}, 'chapters and news')),
+            h('div', { class: 'stat' }, h('strong', {}, String((r.files || []).length)), h('span', {}, `files · ${kb(total)}`)),
+            h('div', { class: 'stat' }, h('strong', {}, allSealed ? '✓' : '—'), h('span', {}, allSealed ? 'sealed by you' : 'not sealed'))),
+          h('div', { class: 'row' },
+            isWeb()
+              ? h('button', { class: 'big shrink', onclick: download }, 'Download my files (ZIP)')
+              : h('button', { class: 'big shrink', onclick: () => api('POST', 'api/open-export', {}).catch(fail) }, 'Show my files'),
+            ...r.reports.filter((rep) => rep.folder).map(previewLink)))
         : errors.length
           ? h('div', { class: 'notice bad' }, h('strong', {}, errors.length === 1 ? 'One thing to fix first' : `${errors.length} things to fix first`), ' — click “Fix this” next to each one, then come back.')
           : h('div', { class: 'notice good' }, '✓ No problems found. ', published ? '' : 'You’re ready to publish.'),
-      errors.length ? h('div', { class: 'panel' }, h('h2', {}, 'Must fix'), problemList(errors)) : null,
-      warnings.length ? h('div', { class: 'panel' }, h('h2', {}, 'Worth a look'), h('p', { class: 'hint' }, 'These won’t stop you publishing.'), problemList(warnings)) : null,
-      notes.length ? h('div', { class: 'panel' }, h('h2', {}, 'Good to know'), problemList(notes)) : null,
-      r.fullCheck ? null : h('p', { class: 'hint' }, 'Only the basic checks ran (the full Open Serial checker wasn’t found next to this app).'),
-      ...r.reports.map((rep) => h('div', { class: 'panel' },
+      errors.length ? h('section', { class: 'panel' }, h('h2', {}, 'Must fix'), problemList(errors)) : null,
+      warnings.length ? h('section', { class: 'panel' }, h('h2', {}, 'Worth a look'), h('p', { class: 'hint' }, 'These won’t stop you publishing.'), problemList(warnings)) : null,
+      published && r.written ? h('section', { class: 'panel' }, h('h2', {}, 'To put it online'),
+        h('ol', { class: 'steps-list' },
+          h('li', {}, isWeb() ? 'Unzip the file. Inside there is one folder per web address (your novel’s and your profile’s).' : 'Inside the folder there is one folder per web address (your novel’s and your profile’s).'),
+          h('li', {}, 'Upload the contents of each one to that web address, using your web host’s upload page.'),
+          h('li', {}, 'Upload in this order: first the chapters, news and pictures, then everything else, and last of all the two story files (novel.json and novel.json.sig). That way a reader checking in the middle never finds a chapter that isn’t there yet.'),
+          h('li', {}, 'Ask your host to allow other sites to read your files (the setting is called “CORS”, value “*”), so web reader apps can load them.'),
+          h('li', {}, 'Never upload your seal backup or this app’s workspace: only these files.'))) : null,
+      published && r.written && groups.size ? h('section', { class: 'panel' }, h('h2', {}, 'What’s inside'),
+        h('div', { class: 'file-groups' }, [...groups].map(([host, list]) => h('details', { class: 'file-group' },
+          h('summary', {}, h('strong', {}, host), h('span', { class: 'hint' }, ` — ${list.length} files, ${kb(list.reduce((n, f) => n + f.size, 0))}`)),
+          h('ul', {}, list.map((f) => h('li', {}, h('span', { class: 'mono' }, f.name), h('span', { class: 'muted' }, kb(f.size))))))))) : null,
+      notes.length ? h('section', { class: 'panel' }, h('h2', {}, 'Good to know'), problemList(notes)) : null,
+      r.fullCheck ? null : h('p', { class: 'hint' }, isWeb()
+        ? 'The web version runs the basic checks. The full Open Serial check runs in the version on your computer.'
+        : 'Only the basic checks ran (the full Open Serial checker wasn’t found next to this app).'),
+      ...r.reports.map((rep) => h('section', { class: 'panel' },
         h('h2', {}, rep.title),
-        h('p', {}, [`${rep.released} published`, rep.scheduled.length ? `${rep.scheduled.length} coming up` : null, rep.drafts ? `${rep.drafts} draft${rep.drafts === 1 ? '' : 's'} (kept private)` : null, rep.signed ? 'sealed ✓' : 'not sealed'].filter(Boolean).join(' · ')),
-        rep.nextChange ? h('p', {}, h('strong', {}, 'Next: '), `something is due on ${fmtDate(rep.nextChange)}. Websites can’t do that on their own: come back after that time, press “Publish” again and upload. (It can also be done automatically; see the README.)`) : null,
-        published && r.written && rep.folder ? h('p', { class: 'small' }, 'See what you made: ', h('a', { href: `/sites/${rep.folder}`, target: '_blank' }, 'web page'), ' · ', h('a', { href: `/sites/${rep.folder}novel.json`, target: '_blank' }, 'story file')) : null)));
+        h('div', { class: 'chips' },
+          h('span', { class: 'chip ok' }, `${rep.released} published`),
+          rep.scheduled.length ? h('span', { class: 'chip accent' }, `${rep.scheduled.length} coming up`) : null,
+          rep.drafts ? h('span', { class: 'chip' }, `${rep.drafts} draft${rep.drafts === 1 ? '' : 's'} (private)`) : null,
+          h('span', { class: `chip ${rep.signed ? 'ok' : 'warn'}` }, rep.signed ? 'Sealed ✓' : 'Not sealed')),
+        rep.nextChange ? h('p', {}, h('strong', {}, 'Next: '), `something is due on ${fmtDate(rep.nextChange)}. Websites can’t do that on their own: come back after that time, press “Publish” again and upload${isWeb() ? '' : ' (or set it up to happen automatically; see the README)'}.`) : null)));
   };
   const run = (kind) => async () => {
     await flush();
     fill(out, h('p', { class: 'muted' }, kind === 'check' ? 'Checking…' : 'Getting your files ready…'));
-    try { show(await api('POST', `/api/${kind}`, {}), kind === 'export'); await loadWs(); } catch (e) { fill(out, h('div', { class: 'notice bad' }, e.message)); }
+    try { show(await api('POST', `api/${kind}`, {}), kind === 'export'); await loadWs(); } catch (e) { fill(out, h('div', { class: 'notice bad' }, e.message)); }
   };
   fill($app,
-    h('h1', {}, 'Publish'),
-    h('div', { class: 'panel' },
-      h('p', { class: 'lead' }, 'Publishing makes a folder with everything readers need, ready to upload to your website.'),
-      h('p', {}, 'Only what is ready goes in. Drafts, chapters coming later and paid chapters stay private. Your seal is added for you.'),
+    h('div', { class: 'page-head' }, h('h1', {}, 'Publish')),
+    h('section', { class: 'panel' },
+      h('p', { class: 'lead' }, isWeb() ? 'Publishing makes one ZIP file with everything readers need, ready to upload to your website.' : 'Publishing makes a folder with everything readers need, ready to upload to your website.'),
+      h('p', { class: 'muted' }, 'Only what is ready goes in. Drafts, chapters coming later and paid chapters stay private. Your seal is added for you.'),
       h('div', { class: 'row' }, h('button', { class: 'big shrink', onclick: run('export') }, 'Publish'), h('button', { class: 'plain shrink', onclick: run('check') }, 'Just check for problems'))),
     out);
 }

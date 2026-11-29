@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "publish-due": "node bin/export.js"
+    "publish-due": "node bin/export.js",
+    "build-web": "node bin/build-web.js",
+    "web": "node bin/build-web.js && node bin/serve-web.js"
   },
   "engines": {
     "node": ">=20"

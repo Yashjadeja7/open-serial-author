@@ -45,6 +45,19 @@ None of these should ever be on an author's screen:
 - **Trap:** a magnet link (or IPFS address) for a bundle cannot be written inside the novel file, because the novel file is inside the bundle. Any change to the link changes the bundle and therefore the link. We show the link to the author to share elsewhere.
 - **What real sharing needs:** a program that stays online and "seeds" the file (a torrent client, or an IPFS node). That means either a library added to the app or the author running such a program. For a link that always points at the newest copy, a "mutable" address (IPNS, or BitTorrent's mutable-torrent extension) is needed, which needs the same kind of program plus its own key.
 
+## Privacy: hidden details in pictures
+
+Phone photos usually carry the exact place they were taken. Removing that is a MUST, and it turned out to be simple without any packages, because you don't need to decode the picture: every common format is a list of labelled blocks, and you just leave out the ones holding hidden details.
+
+- **JPEG**: drop the APP1 (EXIF, XMP), APP13 (captions, names, places) and comment segments; keep the colour profile; copy the picture data untouched.
+- **PNG**: drop text, EXIF and time chunks; the rest keep their checksums.
+- **WebP**: drop the EXIF and XMP chunks, clear their two flags in the header, fix the file size.
+- **GIF**: drop comments and XMP blocks; animation stays.
+- **SVG**: drop `<metadata>`, comments, and drawing-program attributes that store the file's path (which often contains the user's name).
+- **AVIF** is much harder to clean safely, so the app refuses it with a plain message instead of publishing it uncleaned.
+
+Clean pictures twice: when they arrive (so the stored copy is safe) and again when publishing (so older or hand-added files are covered too). Trap: removing EXIF also removes the "this photo is sideways" note, so a phone photo can show turned. We warn the author when that happens.
+
 ## Scheduling on static hosts
 
 The standard rightly says releasing at a set time is the host's job. Static hosts can't do that. Our answer: show "next change due at…" after every publish, and ship a command (`npm run publish-due`) that publishes whatever is due now, to run on a schedule.
@@ -64,12 +77,28 @@ Running the standard's own validator before writing anything was worth it: autho
 - **Writing first.** The chapter screen opens on the text and a live preview; settings come after.
 - **Hide the plumbing.** Ids, web addresses, payment addresses, mirrors and peer-to-peer links live under "More options". Pretend `.example` addresses let people try everything before they own a domain.
 - **A getting-started checklist** on the home screen walks through profile → seal → backup → novel → chapter → publish.
-- **Examples to explore.** Public-domain classics give a new author something real to click around in without fear.
+- **Examples to explore.** Public-domain classics give a new author something real to click around in without fear. Give them full chapters: short excerpts make the app feel like a toy.
+- **Design for each screen, not just "it fits".** A sidebar on computers, a fold-away menu on tablets, a bottom bar and Write/Preview tabs on phones. Touch targets of 44px, a book serif for the writing, and the system's light or dark setting.
+- **Empty states and success states matter.** "No chapters yet: write chapter 1" with a button beats an empty table; "Your files are ready" with numbers and a file list beats a path on disk.
+
+## Running the same app in a browser only
+
+A web version (for a live demo with no install) turned out to need surprisingly little new code, because of one decision: **every request the screens make goes through one handler** (`lib/api.js`), and the platform (where files live, how the seal is stored, how publishing writes) is passed in. The computer version passes in folders and Node's crypto; the web version passes in the browser's database and its built-in Ed25519.
+
+Lessons:
+
+- **Keep the engine free of platform code.** The build, checks, ZIP writer and picture cleaner only needed a few stand-ins to run in a browser: a small `Buffer`, synchronous SHA-256/SHA-1 (the browser's own are async-only), and a `path` helper. About 250 lines, tested against Node byte for byte.
+- **Signing in the browser is asynchronous**, so the build became async. Worth doing early.
+- **A bundler isn't needed.** A 120-line script wraps each module in a function with a tiny `require`. The proof that it works: the engine, run in a sandbox with nothing but browser globals, publishes byte-identical files to the computer version (only the ZIP compression differs, since browsers have no synchronous compression).
+- **Don't depend on service workers.** We first answered the app's requests from a background "service worker", so the screens wouldn't change at all. Some embedded browsers and private windows don't allow them. Running the engine in the page and swapping the request function was simpler and works everywhere; pictures come from the browser's storage as blob addresses.
+- **Same seal format everywhere.** The browser imports the same 32-byte seed the computer version and the spec's `seal.js` use, so a seal backed up in one can be restored in the other.
+- **Be honest on screen.** A permanent banner says the work is saved in this browser only, and points to the computer version for real publishing.
 
 ## What isn't built yet
 
 - Taking payments and giving buyers their private copies (needs a payment host).
-- Glossary, audio narration and voice notes, moods and music, translations and related novels in the editor (the build passes `related` and translation links through if present in the project file).
+- Glossary, audio narration and voice notes, moods and music, and translations in the editor (the build passes translation links through if present in the project file).
+- Several pen names in one place: today each pen name needs its own workspace.
 - Changing to a new seal while keeping readers' trust (the standard's key-change steps).
 - Moving to a new web address, and taking a novel down.
 - Drafts for beta readers.

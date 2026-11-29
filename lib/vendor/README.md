@@ -1,6 +1,6 @@
 # Copied reference code
 
-These four files are copied unchanged from the Open Serial spec repo, `tools/lib/`, at commit `28c2e18`, with `rules.js` updated from the round-2 working copy (adds the `total_chapters` check) ("The Open Serial contributors"; the spec repo licenses its code under Apache-2.0). They have no package dependencies.
+These four files are copied unchanged from the Open Serial spec repo, `tools/lib/`, at commit `28c2e18`, with `rules.js` updated from the round-2 working copy (adds the `total_chapters` check and the `based-on` link type) ("The Open Serial contributors"; the spec repo licenses its code under Apache-2.0). They have no package dependencies.
 
 | File | What it does |
 |---|---|

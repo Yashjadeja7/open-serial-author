@@ -1,0 +1,122 @@
+'use strict';
+// The web version: the same engine, running with browser stand-ins instead of Node's built-ins.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+const crypto = require('crypto');
+const shims = require('../lib/browser/shims');
+const { main: buildWeb } = require('../bin/build-web');
+const { build } = require('../lib/build');
+const { exampleKey } = require('../lib/vendor/integrity');
+const { verifyBundle } = require('../lib/bundle');
+const { specRepo } = require('../lib/check');
+const { exampleStore } = require('./helpers');
+
+const NOW = '2026-11-29T12:00:00Z';
+
+test('stand-in SHA-256 and SHA-1 give the same fingerprints as Node', () => {
+  for (const n of [0, 1, 3, 55, 56, 63, 64, 65, 119, 1000, 70000]) {
+    const data = crypto.randomBytes(n);
+    assert.equal(shims.sha256(data).toString('hex'), crypto.createHash('sha256').update(data).digest('hex'), `sha256 of ${n} bytes`);
+    assert.equal(shims.sha1(data).toString('hex'), crypto.createHash('sha1').update(data).digest('hex'), `sha1 of ${n} bytes`);
+  }
+  assert.equal(shims.crypto.createHash('sha256').update('héllo').update(Buffer.from(' wörld')).digest('base64'), crypto.createHash('sha256').update('héllo wörld').digest('base64'));
+});
+
+test('stand-in Buffer behaves like Node’s for everything the engine uses', () => {
+  const B = shims.Buffer;
+  for (const s of ['', 'plain', 'Ünïcödé ✓ नमक 🌊', 'a'.repeat(70000)]) {
+    for (const enc of ['utf8', 'base64', 'base64url', 'hex', 'latin1']) {
+      const node = Buffer.from(s).toString(enc);
+      assert.equal(B.from(s).toString(enc), node, `${enc} of ${s.slice(0, 10)}`);
+      if (enc !== 'utf8') assert.ok(B.from(node, enc).equals(Buffer.from(node, enc)), `from ${enc}`);
+    }
+  }
+  const b = B.alloc(12);
+  b.writeUInt32LE(0xdeadbeef, 0); b.writeUInt32BE(0xcafebabe, 4); b.writeUInt16LE(0xabcd, 8); b.writeUInt16BE(0x1234, 10);
+  const n = Buffer.from(b);
+  assert.equal(b.readUInt32LE(0), n.readUInt32LE(0)); assert.equal(b.readUInt32BE(4), n.readUInt32BE(4));
+  assert.equal(b.readUInt16LE(8), n.readUInt16LE(8)); assert.equal(b.readUInt16BE(10), n.readUInt16BE(10));
+  assert.ok(b.subarray(4, 8) instanceof B, 'subarray stays a Buffer');
+  assert.ok(B.concat([B.from('ab'), B.from('cd')]).equals(B.from('abcd')));
+  assert.ok(B.from('hello world').includes(B.from('o w')));
+  assert.equal(B.from('hello').write('J', 0, 'latin1'), 1);
+  assert.equal(shims.path.normalize('chapters/../images/./a.png'), 'images/a.png');
+  assert.equal(shims.path.join('chapters', 'images/x.svg'), 'chapters/images/x.svg');
+  assert.equal(shims.path.extname('cover.JPG'), '.JPG');
+  assert.equal(shims.path.basename('a/b/photo.png', '.png'), 'photo');
+});
+
+// Load the web version's engine in a sandbox with only what a browser has (no require, no Buffer, no fs).
+function loadEngine() {
+  const out = buildWeb(fs.mkdtempSync(path.join(os.tmpdir(), 'osa-web-')));
+  const ctx = { TextEncoder, TextDecoder, atob, btoa, crypto: globalThis.crypto, structuredClone, URL, console };
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(out, 'engine.js'), 'utf8'), ctx);
+  const examples = JSON.parse(fs.readFileSync(path.join(out, 'examples.json'), 'utf8'));
+  return { OSA: ctx.OSA, examples, out };
+}
+
+test('web version: the engine loads without any of Node’s built-ins', () => {
+  const { OSA, out } = loadEngine();
+  for (const f of ['index.html', 'app.js', 'style.css', 'engine.js', 'boot.js', 'examples.json', 'lib/serial-markdown.js', 'lib/money.js', 'lib/offers.js', '.nojekyll']) {
+    assert.ok(fs.existsSync(path.join(out, f)), f);
+  }
+  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /<script src="engine.js"><\/script>\s*<script src="boot.js"><\/script>\s*<script src="app.js">/);
+  assert.equal(typeof OSA.require('lib/api.js').handle, 'function');
+  assert.equal(typeof OSA.require('lib/browser/env.js').createEnv, 'function');
+});
+
+test('web version: publishing gives the same files as the local version, sealed with the browser’s Ed25519', async () => {
+  const { OSA, examples } = loadEngine();
+  const env = OSA.require('lib/browser/env.js');
+  const B = OSA.require('lib/browser/shims.js').Buffer;
+  const store = new env.BrowserStore(new Map());
+  env.loadExampleInto(store, examples.find((x) => x.name === 'worked-example'));
+  const seal = await env.keyFromSeed(env.EXAMPLE_SEED());
+  assert.equal(seal.publicKeyB64, exampleKey().publicKeyB64, 'the browser derives the same public key');
+  const key = { keyId: 'main', publicKeyB64: seal.publicKeyB64, example: true, sign: async (bytes) => B.from(new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, seal.privateKey, bytes))).toString('base64url') };
+  const web = await OSA.require('lib/build.js').build(store.load(), { now: NOW, key });
+
+  const local = await build(exampleStore().store.load(), { now: NOW, key: { keyId: 'main', ...exampleKey() } });
+  assert.deepEqual([...web.files.keys()].sort(), [...local.files.keys()].sort());
+  for (const [p, bytes] of local.files) {
+    if (/\.(zip|torrent)$/.test(p)) continue; // the web version stores ZIP files without compressing them
+    assert.ok(Buffer.from(web.files.get(p)).equals(bytes), `${p} is identical`);
+  }
+  // The web version's download copy checks out with the local version's checker.
+  const zip = Buffer.from(web.files.get('cartographers-fox.example/the-cartographers-fox.zip'));
+  assert.deepEqual((await verifyBundle(zip, null, { pinned: [exampleKey().publicKeyB64] })).problems, []);
+
+  if (specRepo()) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'osa-web-out-'));
+    for (const [p, bytes] of web.files) { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), Buffer.from(bytes)); }
+    const { validateFolder } = require(path.join(specRepo(), 'tools', 'validate.js'));
+    const res = validateFolder(dir, { now: NOW });
+    assert.deepEqual(res.results.flatMap((r) => r.problems.filter((p) => p.level === 'error')), []);
+    assert.equal(res.signed.length, 1);
+  }
+});
+
+test('web version: the same requests work against the browser’s workspace', async () => {
+  const { OSA } = loadEngine();
+  const { handle } = OSA.require('lib/api.js');
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  const platform = { mode: 'browser', store, exported: () => false, examples: async () => [], keys: { status: async () => ({ has: false }) } };
+  const call = async (method, p, body) => (await handle(platform, { method, parts: p.split('/'), body })).json;
+  const novel = await call('POST', 'novels', { title: 'Paper Boats' });
+  assert.equal(novel.slug, 'paper-boats');
+  const e = await call('POST', `novels/${novel.slug}/entries`, { type: 'chapter' });
+  await call('PUT', `novels/${novel.slug}/texts/${e.id}`, { text: 'One two three four.' });
+  const got = await call('GET', `novels/${novel.slug}`);
+  assert.equal(got.words[e.id], 4);
+  const ws = await call('GET', 'workspace');
+  assert.equal(ws.mode, 'browser');
+  assert.equal(ws.novels[0].title, 'Paper Boats');
+  assert.ok(store.changed.size > 0, 'changes are waiting to be saved to the browser’s database');
+});

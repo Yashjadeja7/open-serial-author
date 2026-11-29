@@ -1,0 +1,21 @@
+{
+  "name": "H. G. Wells",
+  "address": "https://hgwells.example/author.json",
+  "page": "https://hgwells.example/",
+  "bio": "English writer (1866–1946). Example profile made from public-domain works, for testing Open Serial apps; not connected to any estate or organisation.",
+  "location": "Kent, England",
+  "languages": [
+    "en"
+  ],
+  "links": [],
+  "otherNovels": [],
+  "keys": [
+    {
+      "id": "main",
+      "public_key": "icNHRSKhmU7MgP3YxnVxJjsWdh3zPnJIc0_YKMdDDO8",
+      "created": "2026-08-01T00:00:00Z",
+      "example": true
+    }
+  ],
+  "signingKey": "main"
+}

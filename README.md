@@ -4,9 +4,9 @@ An app for authors who want to publish a web novel as **files they own**. Write 
 
 It is also the first real author app for the [Open Serial](https://github.com/Yashjadeja7/open-serial) standard, built to test the standard in practice. It uses every author feature the standard has (see "What it does" below).
 
-No accounts, no packages to install, nothing goes online by itself. Your work stays on your computer until you upload it.
+No accounts, no packages to install, nothing goes online by itself. Your work stays with you until you upload it.
 
-> Runs on your own computer (`npm start`). Example novels it published are live on the [Open Serial website](https://yashjadeja7.github.io/open-serial/#try).
+> **Try it now in your browser: [yashjadeja7.github.io/open-serial-author](https://yashjadeja7.github.io/open-serial-author/)** (the web version keeps your work in that browser only; for real publishing, run it on your computer with `npm start`). Example novels it published are live on the [Open Serial website](https://yashjadeja7.github.io/open-serial/#try).
 
 ## Why this exists
 
@@ -44,24 +44,35 @@ The first screen lets you start writing, or open one of the examples:
 
 | Example | What it shows |
 |---|---|
-| Rhea Castell, *The Cartographer's Fox* | A new story written for this app: free and early-access chapters, prices, memberships, a side story, news, a picture, a chapter scheduled for later and a draft |
-| Jane Austen | One author, two novels: one finished, one still coming out |
-| Arthur Conan Doyle | Stories released weekly; older ones moved to an archive file automatically |
-| Lewis Carroll | Two books in a series, linked as book and sequel |
-| Mary Shelley | Letters, content warnings and news |
-| Rabindranath Tagore | Poems with line breaks inside verses |
+| Rhea Castell, *The Cartographer's Fox* | A new story written for this app: free and early-access chapters (about 2,000 words each), prices, memberships, a side story, news, a picture, a chapter scheduled for later and a draft |
+| Jane Austen, *Pride and Prejudice* | A chapter a week, with the next one already scheduled |
+| Arthur Conan Doyle, *The Adventures of Sherlock Holmes* | Long stories released weekly; older ones moved to an archive file automatically |
+| H. G. Wells, *The Time Machine* and *The War of the Worlds* | One author, two novels, both on the author's profile; volumes |
+| Lewis Carroll, *Alice's Adventures in Wonderland* | Illustrations inside the text |
+| Mary Shelley, *Frankenstein* | Letters before the chapters, content warnings and news |
 
-The classics are public domain. They hold only the opening of each chapter, and their profiles say they are example data.
+The classics are public domain. They hold the full text of their first chapters (from the reader app's test texts), and their profiles say they are example data.
 
 ## Using it
 
 1. **My profile**: your name and a few lines about you. Then **make your seal** (it proves to readers that the story really comes from you) and **save the backup file** somewhere safe and private.
 2. **My novels → Start a novel**: give it a title. Under *About the story* add a blurb, cover, age rating and content warnings.
-3. **New chapter**: write on the left, see how readers will see it on the right. Under *When can readers read it?* choose *Not yet*, *Now* or *Later*. Under *Who can read it?* choose free, or early access with a price.
-4. **Publish**: the app checks everything and makes the folder. If something needs fixing, it says so in plain words with a *Fix this* link.
+3. **New chapter**: write on the left, see how readers will see it on the right (on a phone, switch between *Write* and *Preview*). Under *When can readers read it?* choose *Not yet*, *Now* or *Later*. Under *Who can read it?* choose free, or early access with a price.
+4. **Publish**: the app checks everything and makes the folder (in the web version, a ZIP to download). If something needs fixing, it says so in plain words with a *Fix this* link.
 5. **Upload** the folder for each web address to your web host.
 
-Everything saves by itself as you type.
+Everything saves by itself as you type. The app is laid out for each screen: a sidebar on computers, a fold-away menu on tablets, and a bottom bar on phones. It follows your device's light or dark setting.
+
+## The web version
+
+The [live web version](https://yashjadeja7.github.io/open-serial-author/) is the same app running entirely in your browser: the same screens, the same publishing engine, the same checks. The differences:
+
+- Your work is saved **in that browser only** (its built-in storage). Clearing the browser's data, or using another browser, means starting again. *Start over* (in the banner) clears it on purpose.
+- **Publish** gives you one ZIP file to download, with the same folders the computer version makes, and a preview of each novel's web page.
+- Your seal is made with the browser's built-in signing (most current browsers have it). If a browser can't, the app says so and publishes without a seal.
+- The full Open Serial check needs the computer version; the web version runs the basic checks.
+
+To try the web version on your computer: `npm run web`, then open http://localhost:5190/open-serial-author/. It is built by `node bin/build-web.js` (no packages) and published to GitHub Pages by `.github/workflows/pages.yml`.
 
 ## Where things are kept
 
@@ -97,6 +108,8 @@ All the fiddly parts of the standard are automatic:
 - **Author profile**: the list of your novels is kept in sync, so reader apps show them as really yours.
 - **Seal (signature)** in the same format as the standard's own `seal.js` tool (tests prove the two give the identical signature).
 - **Permanent copies**: on by default; each publish makes a ZIP of the free parts (with your profile inside, so it can be checked offline) that readers can download, plus a `.torrent` file and magnet link for it.
+- **Privacy**: every picture you publish (cover, profile picture, chapter pictures) has its hidden details removed first: camera, dates, and the place a photo was taken. Pictures are cleaned again when you add them. Tick *Hide my time zone* on your profile and all release times are written in world time (UTC). The profile has plain-words guidance for writing under a pen name.
+- **Rights**: choose what others may do with each story (all rights reserved, the common Creative Commons licences, or your own terms), and add an optional contact for rights questions.
 - **Every check** of the standard's validator runs before anything is written, with problems explained in plain words.
 
 Selling is set up as forms (memberships, passes, wait-for-free, bundles, the whole book, tips, sale prices, coins). Prices are typed as normal money and stored in the smallest unit, as the standard asks. **Taking real payments is not built yet**: that needs a payment host, which comes later.
@@ -107,15 +120,19 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 
 | Part | What it does |
 |---|---|
-| `lib/build.js` | Turns the workspace into the public files (all the chores above). Pure: same input and time, same files |
+| `lib/api.js` | Every request the app makes, answered the same way on the computer (`server.js`) and in the browser (`lib/browser/`) |
+| `lib/build.js` | Turns the workspace into the public files (all the chores above). Same input and time, same files |
 | `lib/check.js` | Runs the standard's validator on those files and puts problems into plain words |
 | `lib/publish.js` | Check, then write the export folder and remember what was released |
 | `lib/store.js` | Reads and writes the workspace |
 | `lib/keys.js` | Makes, stores and restores the secret seal, always outside the workspace |
+| `lib/images.js` | Removes hidden details (camera, dates, GPS location, file paths) from pictures, without re-compressing them |
 | `lib/zip.js`, `lib/bundle.js` | The download copy (ZIP), checking it like a reader app, and its magnet link |
 | `lib/vendor/` | Reference code copied unchanged from the standard's repo |
+| `lib/browser/` | The web version: small stand-ins for Node's built-ins (`shims.js`), storage and seal in the browser (`env.js`), start-up (`boot.js`) |
 | `public/` | The app you see |
 | `bin/export.js` | Publish from the command line (`npm run publish-due`) |
+| `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`) and try it locally |
 
 The full format check uses the validator from the standard's repo, found next to this folder (`../Web novel`, or set `OPEN_SERIAL_SPEC`). That validator needs two packages the standard's repo already has installed, so this app borrows them instead of adding its own. Without it, the app runs the basic rules only and says so.
 
@@ -125,7 +142,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-23 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, and every example passing the standard's validator.
+39 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing).
 
 ## Testing with a reader app
 
@@ -141,10 +158,6 @@ Use a copy of an example if you don't want its publishing memory (revisions, arc
 
 What building this taught us about the standard, and tips for building your own: [docs/building-notes.md](docs/building-notes.md).
 
-## Licence
-
-The code is licensed under the Apache License 2.0. The example stories in `examples/library` are public domain; *The Cartographer's Fox* example is CC BY 4.0, as stated in its rights text.
-
 ## License
 
-[Apache License 2.0](LICENSE). Free to use, change and share for anything.
+[Apache License 2.0](LICENSE). Free to use, change and share for anything. The example stories in `examples/library` are public domain; *The Cartographer's Fox* example is CC BY 4.0, as stated in its rights text.

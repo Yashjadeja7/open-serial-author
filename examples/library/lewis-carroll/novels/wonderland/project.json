@@ -4,7 +4,7 @@
   "created": "2026-08-01T09:00:00Z",
   "novel": {
     "id": "urn:uuid:eb8b4511-6d75-4129-a56d-60eba0550f11",
-    "kind": "book",
+    "kind": "novel",
     "address": "https://lewiscarroll.example/wonderland/",
     "title": "Alice’s Adventures in Wonderland",
     "summary": "Alice follows a White Rabbit down a rabbit-hole into a world where nothing behaves as it should.",
@@ -16,21 +16,14 @@
       "fantasy",
       "children"
     ],
-    "status": "completed",
+    "status": "ongoing",
     "rating": "all",
     "warnings": [],
-    "rights": "Public domain (first published 1865). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "rights": "Public domain (first published 1865). This example copy holds the full text of the first chapters, for testing Open Serial apps.",
     "links": [],
     "volumes": [],
     "offers": [],
-    "credits": [],
-    "related": [
-      {
-        "rel": "sequel",
-        "url": "https://lewiscarroll.example/looking-glass/novel.json",
-        "title": "Through the Looking-Glass"
-      }
-    ]
+    "credits": []
   },
   "copies": {
     "allowed": true,
@@ -53,6 +46,38 @@
       "id": "the-pool-of-tears",
       "number": 2,
       "title": "The Pool of Tears",
+      "published": "2026-08-01T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "a-caucus-race-and-a-long-tale",
+      "number": 3,
+      "title": "A Caucus-Race and a Long Tale",
+      "published": "2026-08-01T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-rabbit-sends-in-a-little-bill",
+      "number": 4,
+      "title": "The Rabbit Sends in a Little Bill",
+      "published": "2026-08-01T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "advice-from-a-caterpillar",
+      "number": 5,
+      "title": "Advice from a Caterpillar",
+      "published": "2026-08-01T10:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "pig-and-pepper",
+      "number": 6,
+      "title": "Pig and Pepper",
       "published": "2026-08-01T10:00:00+01:00"
     }
   ],

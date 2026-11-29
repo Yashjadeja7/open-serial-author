@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "slug": "the-war-of-the-worlds",
+  "created": "2026-11-01T09:00:00Z",
+  "novel": {
+    "id": "urn:uuid:a7006697-052a-42b2-aad4-8e73b75428b9",
+    "kind": "novel",
+    "address": "https://hgwells.example/the-war-of-the-worlds/",
+    "title": "The War of the Worlds",
+    "summary": "A cylinder falls on Horsell Common, and something unscrews the lid from the inside.",
+    "language": "en",
+    "cover": "cover.svg",
+    "cover_alt": "A plain book cover with the title “The War of the Worlds” and the author’s name.",
+    "tags": [
+      "classic",
+      "science fiction",
+      "invasion"
+    ],
+    "status": "ongoing",
+    "rating": "teen",
+    "warnings": [
+      "violence",
+      "death",
+      "peril"
+    ],
+    "rights": "Public domain (first published 1898). This example copy holds the full text of the first chapters, for testing Open Serial apps.",
+    "links": [],
+    "volumes": [
+      {
+        "id": "book-one",
+        "number": 1,
+        "title": "Book One: The Coming of the Martians"
+      }
+    ],
+    "offers": [],
+    "credits": []
+  },
+  "copies": {
+    "allowed": true,
+    "bundle": true,
+    "mirrors": [],
+    "p2p": []
+  },
+  "entries": [
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-eve-of-the-war",
+      "number": 1,
+      "volume": "book-one",
+      "title": "The Eve of the War",
+      "published": "2026-11-02T20:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-falling-star",
+      "number": 2,
+      "volume": "book-one",
+      "title": "The Falling Star",
+      "published": "2026-11-05T20:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "on-horsell-common",
+      "number": 3,
+      "volume": "book-one",
+      "title": "On Horsell Common",
+      "published": "2026-11-09T20:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-cylinder-opens",
+      "number": 4,
+      "volume": "book-one",
+      "title": "The Cylinder Opens",
+      "published": "2026-11-12T20:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-heat-ray",
+      "number": 5,
+      "volume": "book-one",
+      "title": "The Heat-Ray",
+      "published": "2026-11-16T20:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "the-heat-ray-in-the-chobham-road",
+      "number": 6,
+      "volume": "book-one",
+      "title": "The Heat-Ray in the Chobham Road",
+      "published": "2026-12-21T20:00:00+00:00"
+    }
+  ],
+  "retiredIds": []
+}

@@ -9,17 +9,6 @@
   ],
   "links": [],
   "otherNovels": [],
-  "series": [
-    {
-      "id": "alice",
-      "title": "Alice",
-      "summary": "Alice’s two journeys, in order.",
-      "novels": [
-        "https://lewiscarroll.example/wonderland/novel.json",
-        "https://lewiscarroll.example/looking-glass/novel.json"
-      ]
-    }
-  ],
   "keys": [
     {
       "id": "main",

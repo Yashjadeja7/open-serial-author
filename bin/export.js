@@ -14,7 +14,10 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const store = new Store(opt('--workspace') || process.env.AUTHOR_WORKSPACE || path.join(__dirname, '..', 'workspace'));
 const now = opt('--now') || new Date().toISOString();
-const res = publish(store, { now, outDir: opt('--out') });
+main().catch((err) => { console.error(err.message); process.exit(1); });
+
+async function main() {
+const res = await publish(store, { now, outDir: opt('--out') });
 
 for (const p of res.problems) console.log(`${p.level === 'error' ? 'x' : p.level === 'warning' ? '!' : '-'} ${p.where}: ${p.message}`);
 if (!res.fullCheck) console.log('! Full format check skipped: the Open Serial spec repo was not found (set OPEN_SERIAL_SPEC).');
@@ -24,3 +27,4 @@ for (const r of res.built.reports) {
   if (r.nextChange) console.log(`  Next change due: ${r.nextChange} (run this again after that time)`);
 }
 console.log(`\nExported to ${res.outDir}`);
+}

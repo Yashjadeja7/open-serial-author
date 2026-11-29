@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "slug": "the-time-machine",
+  "created": "2026-08-20T09:00:00Z",
+  "novel": {
+    "id": "urn:uuid:6d465ee8-0857-4851-a396-9daf3f3aef1b",
+    "kind": "novel",
+    "address": "https://hgwells.example/the-time-machine/",
+    "title": "The Time Machine",
+    "summary": "A Victorian inventor tells his dinner guests where he has been: eight hundred thousand years into the future.",
+    "language": "en",
+    "cover": "cover.svg",
+    "cover_alt": "A plain book cover with the title “The Time Machine” and the author’s name.",
+    "tags": [
+      "classic",
+      "science fiction",
+      "time travel"
+    ],
+    "status": "ongoing",
+    "rating": "teen",
+    "warnings": [
+      "peril"
+    ],
+    "rights": "Public domain (first published 1895). This example copy holds the full text of the first chapters, for testing Open Serial apps.",
+    "links": [],
+    "volumes": [],
+    "offers": [],
+    "credits": []
+  },
+  "copies": {
+    "allowed": true,
+    "bundle": true,
+    "mirrors": [],
+    "p2p": []
+  },
+  "entries": [
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-1",
+      "number": 1,
+      "title": "I",
+      "published": "2026-09-05T09:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-2",
+      "number": 2,
+      "title": "II",
+      "published": "2026-09-12T09:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-3",
+      "number": 3,
+      "title": "III",
+      "published": "2026-09-19T09:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-4",
+      "number": 4,
+      "title": "IV",
+      "published": "2026-09-26T09:00:00+01:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-5",
+      "number": 5,
+      "title": "V",
+      "published": "2026-10-03T09:00:00+01:00"
+    }
+  ],
+  "retiredIds": []
+}

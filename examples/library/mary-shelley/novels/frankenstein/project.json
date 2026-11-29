@@ -23,7 +23,7 @@
       "death",
       "violence"
     ],
-    "rights": "Public domain (first published 1818). This copy holds only the opening of each chapter, as example data for testing Open Serial apps.",
+    "rights": "Public domain (first published 1818). This example copy holds the full text of the first chapters, for testing Open Serial apps.",
     "links": [],
     "volumes": [],
     "offers": [],
@@ -41,17 +41,53 @@
       "access": "free",
       "id": "letter-1",
       "number": 1,
-      "label": "Letter",
-      "title": "Letter 1",
-      "published": "2026-10-31T21:00:00+00:00"
+      "label": "Letter 1",
+      "title": "To Mrs. Saville, England",
+      "published": "2026-10-03T21:00:00+00:00"
     },
     {
       "type": "chapter",
       "access": "free",
       "id": "letter-2",
       "number": 2,
-      "label": "Letter",
-      "title": "Letter 2",
+      "label": "Letter 2",
+      "title": "To Mrs. Saville, England",
+      "published": "2026-10-10T21:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "letter-3",
+      "number": 3,
+      "label": "Letter 3",
+      "title": "To Mrs. Saville, England",
+      "published": "2026-10-17T21:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "letter-4",
+      "number": 4,
+      "label": "Letter 4",
+      "title": "To Mrs. Saville, England",
+      "published": "2026-10-24T21:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-1",
+      "number": 5,
+      "label": "Chapter 1",
+      "title": "I am by birth a Genevese",
+      "published": "2026-10-31T21:00:00+00:00"
+    },
+    {
+      "type": "chapter",
+      "access": "free",
+      "id": "chapter-2",
+      "number": 6,
+      "label": "Chapter 2",
+      "title": "We were brought up together",
       "published": "2026-11-07T21:00:00+00:00"
     },
     {
@@ -59,7 +95,7 @@
       "access": "free",
       "id": "reading-together",
       "title": "Reading together this winter",
-      "published": "2026-10-31T20:00:00+00:00"
+      "published": "2026-10-02T20:00:00+00:00"
     }
   ],
   "retiredIds": []

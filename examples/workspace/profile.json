@@ -6,10 +6,21 @@
   "avatar": "avatar.svg",
   "avatar_alt": "A folded paper map with a red pin, drawn on a pale green circle.",
   "location": "Somewhere near a river",
-  "languages": ["en"],
+  "rights_contact": "https://rheacastell.example/rights",
+  "languages": [
+    "en"
+  ],
   "links": [
-    { "type": "newsletter", "title": "Rhea's letters", "url": "https://rheacastell.example/letters" },
-    { "type": "support", "title": "Support my writing", "url": "https://rheacastell.example/support" }
+    {
+      "type": "newsletter",
+      "title": "Rhea's letters",
+      "url": "https://rheacastell.example/letters"
+    },
+    {
+      "type": "support",
+      "title": "Support my writing",
+      "url": "https://rheacastell.example/support"
+    }
   ],
   "otherNovels": [],
   "keys": [

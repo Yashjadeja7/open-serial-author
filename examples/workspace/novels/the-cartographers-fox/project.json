@@ -12,16 +12,34 @@
     "language": "en",
     "cover": "cover.svg",
     "cover_alt": "A small orange fox sitting on a river bank under two stone bridges, on a dark blue night.",
-    "tags": ["fantasy", "adventure", "middle-grade", "maps"],
+    "tags": [
+      "fantasy",
+      "adventure",
+      "middle-grade",
+      "maps"
+    ],
     "status": "ongoing",
     "rating": "all",
-    "warnings": ["peril"],
+    "warnings": [
+      "peril"
+    ],
     "rights": "© 2026 Rhea Castell. Example novel for the Open Serial author app, licensed CC BY 4.0.",
+    "license": {
+      "id": "CC-BY-4.0"
+    },
     "links": [
-      { "type": "community", "title": "Seven Bridges readers' club", "url": "https://community.example/seven-bridges" }
+      {
+        "type": "community",
+        "title": "Seven Bridges readers' club",
+        "url": "https://community.example/seven-bridges"
+      }
     ],
     "volumes": [
-      { "id": "book-one", "number": 1, "title": "Book One: The Dotted Bridges" }
+      {
+        "id": "book-one",
+        "number": 1,
+        "title": "Book One: The Dotted Bridges"
+      }
     ],
     "connect": {
       "page": "https://cartographers-fox.example/unlock",
@@ -36,14 +54,34 @@
         "period": "month",
         "tier": 1,
         "giftable": true,
-        "price": [ { "amount": 9900, "currency": "INR" }, { "amount": 299, "currency": "USD" } ]
+        "price": [
+          {
+            "amount": 9900,
+            "currency": "INR"
+          },
+          {
+            "amount": 299,
+            "currency": "USD"
+          }
+        ]
       },
       {
         "id": "book-one-bundle",
         "type": "bundle",
         "title": "All of Book One",
         "volume": "book-one",
-        "price": [ { "amount": 2400, "currency": "INR", "was": 3000, "until": "2026-12-31T23:59:59+05:30" }, { "amount": 99, "currency": "USD" } ]
+        "price": [
+          {
+            "amount": 2400,
+            "currency": "INR",
+            "was": 3000,
+            "until": "2026-12-31T23:59:59+05:30"
+          },
+          {
+            "amount": 99,
+            "currency": "USD"
+          }
+        ]
       },
       {
         "id": "wait-free",
@@ -56,7 +94,16 @@
         "type": "tip",
         "title": "Buy Rhea a cup of tea",
         "flexible": true,
-        "price": [ { "amount": 2000, "currency": "INR" }, { "amount": 100, "currency": "USD" } ]
+        "price": [
+          {
+            "amount": 2000,
+            "currency": "INR"
+          },
+          {
+            "amount": 100,
+            "currency": "USD"
+          }
+        ]
       }
     ],
     "credits": []
@@ -68,16 +115,99 @@
     "p2p": []
   },
   "entries": [
-    { "id": "sunday-chapters", "type": "notice", "title": "New chapters every Sunday", "published": "2026-10-04T17:00:00+01:00", "access": "free" },
-    { "id": "the-map-with-no-ink", "type": "chapter", "number": 1, "volume": "book-one", "title": "The Map with No Ink", "published": "2026-10-04T18:00:00+01:00", "access": "free",
-      "notes": [ { "text": "Thank you for reading the first chapter! Come and say hello in the [Seven Bridges readers' club](https://community.example/seven-bridges).", "position": "after" } ] },
-    { "id": "bridges-that-move", "type": "chapter", "number": 2, "volume": "book-one", "title": "Bridges That Move", "published": "2026-10-11T18:00:00+01:00", "access": "free" },
-    { "id": "wrens-first-map", "type": "extra", "number": 2.5, "label": "Side Story", "volume": "book-one", "title": "Wren's First Map", "published": "2026-10-14T18:00:00+01:00", "access": "free" },
-    { "id": "the-toll-keeper", "type": "chapter", "number": 3, "volume": "book-one", "title": "The Toll Keeper", "published": "2026-11-15T18:00:00+00:00", "access": "locked",
-      "price": [ { "amount": 1000, "currency": "INR" }, { "amount": 25, "currency": "USD" } ], "tier": 1, "free_on": "2027-01-10T18:00:00+00:00" },
-    { "id": "under-the-lowest-bridge", "type": "chapter", "number": 4, "volume": "book-one", "title": "Under the Lowest Bridge", "published": "2026-12-20T18:00:00+00:00", "access": "locked",
-      "price": [ { "amount": 1000, "currency": "INR" }, { "amount": 25, "currency": "USD" } ], "tier": 1, "free_on": "2027-02-14T18:00:00+00:00" },
-    { "id": "the-cartographers-guild", "type": "chapter", "number": 5, "volume": "book-one", "title": "The Cartographers' Guild", "published": null, "access": "free" }
+    {
+      "id": "sunday-chapters",
+      "type": "notice",
+      "title": "New chapters every Sunday",
+      "published": "2026-10-04T17:00:00+01:00",
+      "access": "free"
+    },
+    {
+      "id": "the-map-with-no-ink",
+      "type": "chapter",
+      "number": 1,
+      "volume": "book-one",
+      "title": "The Map with No Ink",
+      "published": "2026-10-04T18:00:00+01:00",
+      "access": "free",
+      "notes": [
+        {
+          "text": "Thank you for reading the first chapter! Come and say hello in the [Seven Bridges readers' club](https://community.example/seven-bridges).",
+          "position": "after"
+        }
+      ]
+    },
+    {
+      "id": "bridges-that-move",
+      "type": "chapter",
+      "number": 2,
+      "volume": "book-one",
+      "title": "Bridges That Move",
+      "published": "2026-10-11T18:00:00+01:00",
+      "access": "free",
+      "summary": "The morning after the map wakes up, a bridge goes missing, and only Wren seems to notice."
+    },
+    {
+      "id": "wrens-first-map",
+      "type": "extra",
+      "number": 2.5,
+      "label": "Side Story",
+      "volume": "book-one",
+      "title": "Wren's First Map",
+      "published": "2026-10-14T18:00:00+01:00",
+      "access": "free"
+    },
+    {
+      "id": "the-toll-keeper",
+      "type": "chapter",
+      "number": 3,
+      "volume": "book-one",
+      "title": "The Toll Keeper",
+      "published": "2026-11-15T18:00:00+00:00",
+      "access": "locked",
+      "price": [
+        {
+          "amount": 1000,
+          "currency": "INR"
+        },
+        {
+          "amount": 25,
+          "currency": "USD"
+        }
+      ],
+      "tier": 1,
+      "free_on": "2027-01-10T18:00:00+00:00"
+    },
+    {
+      "id": "under-the-lowest-bridge",
+      "type": "chapter",
+      "number": 4,
+      "volume": "book-one",
+      "title": "Under the Lowest Bridge",
+      "published": "2026-12-20T18:00:00+00:00",
+      "access": "locked",
+      "price": [
+        {
+          "amount": 1000,
+          "currency": "INR"
+        },
+        {
+          "amount": 25,
+          "currency": "USD"
+        }
+      ],
+      "tier": 1,
+      "free_on": "2027-02-14T18:00:00+00:00"
+    },
+    {
+      "id": "the-cartographers-guild",
+      "type": "chapter",
+      "number": 5,
+      "volume": "book-one",
+      "title": "The Cartographers' Guild",
+      "published": null,
+      "access": "free"
+    }
   ],
   "retiredIds": []
 }

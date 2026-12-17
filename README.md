@@ -61,6 +61,15 @@ The classics are public domain. They hold the full text of their first chapters 
 4. **Publish**: the app checks everything and makes the folder (in the web version, a ZIP to download). If something needs fixing, it says so in plain words with a *Fix this* link.
 5. **Upload** the folder for each web address to your web host.
 
+### Writing
+
+The chapter editor is made for long writing sessions:
+
+- **Keyboard shortcuts**: Ctrl+B, Ctrl+I and Ctrl+U (⌘ on a Mac) for bold, italic and underline (press again to remove), Ctrl+S to save at once.
+- **Focus mode**: hides everything but the words, in one calm column. Turn on **Typewriter** there to keep the line you are writing in the middle of the screen. Esc leaves.
+- **Words this session** ("+412 this session") and an optional **word target** for each chapter, with a progress bar. A new chapter keeps the target of the one before.
+- **Tidy punctuation**: curly quotes, em dashes from `--` and ellipses from `...`. It shows every change first, never touches scene breaks, pictures, web addresses or anything after a `\`, and Ctrl+Z puts it back.
+
 Everything saves by itself as you type. The app is laid out for each screen: a sidebar on computers, a fold-away menu on tablets, and a bottom bar on phones. It follows your device's light or dark setting.
 
 ## The web version
@@ -122,6 +131,8 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 |---|---|
 | `lib/api.js` | Every request the app makes, answered the same way on the computer (`server.js`) and in the browser (`lib/browser/`) |
 | `lib/build.js` | Turns the workspace into the public files (all the chores above). Same input and time, same files |
+| `lib/editing.js` | The editor's helpers: bold/italic/underline on a selection, tidy punctuation, find and replace. Shared by the page and the engine |
+| `lib/page-libs.js` | The list of shared `lib/` files the page loads with `<script>` tags (in both versions) |
 | `lib/check.js` | Runs the standard's validator on those files and puts problems into plain words |
 | `lib/publish.js` | Check, then write the export folder and remember what was released |
 | `lib/store.js` | Reads and writes the workspace |
@@ -130,7 +141,7 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/zip.js`, `lib/bundle.js` | The download copy (ZIP), checking it like a reader app, and its magnet link |
 | `lib/vendor/` | Reference code copied unchanged from the standard's repo |
 | `lib/browser/` | The web version: small stand-ins for Node's built-ins (`shims.js`), storage and seal in the browser (`env.js`), start-up (`boot.js`) |
-| `public/` | The app you see |
+| `public/` | The app you see: `app.js` (helpers, menus, novels, profile, publishing), `editor.js` (the chapter editor) |
 | `bin/export.js` | Publish from the command line (`npm run publish-due`) |
 | `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`) and try it locally |
 
@@ -142,7 +153,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-39 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing).
+46 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace.
 
 ## Testing with a reader app
 

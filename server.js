@@ -20,6 +20,7 @@ const keys = require('./lib/keys');
 const { verifyBundle } = require('./lib/bundle');
 const { specRepo } = require('./lib/check');
 const { handle, HttpError, mergeProject, typeOf } = require('./lib/api');
+const { PAGE_LIBS, wrapForPage } = require('./lib/page-libs');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 5180);
@@ -102,12 +103,6 @@ function sendFile(res, file, extraHeaders = {}) {
   if (!bytes) throw new HttpError(404, 'Not found');
   sendBytes(res, bytes, typeOf(file), extraHeaders);
 }
-// Wrap a CommonJS file so the browser can load it with a <script> tag as window[name].
-function sendWrapped(res, file, name) {
-  const src = fs.readFileSync(file, 'utf8');
-  sendBytes(res, `(function(){var module={exports:{}};var exports=module.exports;\n${src}\nwindow.${name}=module.exports;})();\n`, 'text/javascript; charset=utf-8');
-}
-
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -149,9 +144,8 @@ const server = http.createServer(async (req, res) => {
       if (!file || parts.slice(1).some((x) => x.startsWith('.'))) throw new HttpError(404, 'Not found');
       return sendFile(res, file, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, Last-Modified, Retry-After' });
     }
-    if (pathname === '/lib/serial-markdown.js') return sendWrapped(res, path.join(ROOT, 'lib', 'vendor', 'serial-markdown.js'), 'SerialMarkdown');
-    if (pathname === '/lib/offers.js') return sendWrapped(res, path.join(ROOT, 'lib', 'vendor', 'offers.js'), 'Offers');
-    if (pathname === '/lib/money.js') return sendFile(res, path.join(ROOT, 'lib', 'money.js'));
+    const lib = PAGE_LIBS.find(([url]) => pathname === `/${url}`);
+    if (lib) return sendBytes(res, wrapForPage(fs.readFileSync(path.join(ROOT, lib[1]), 'utf8'), lib[2]), 'text/javascript; charset=utf-8');
     return sendFile(res, within(path.join(ROOT, 'public'), pathname === '/' ? 'index.html' : pathname.slice(1)));
   } catch (e) {
     const status = e.status || 500;

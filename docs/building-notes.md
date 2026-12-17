@@ -81,6 +81,15 @@ Running the standard's own validator before writing anything was worth it: autho
 - **Design for each screen, not just "it fits".** A sidebar on computers, a fold-away menu on tablets, a bottom bar and Write/Preview tabs on phones. Touch targets of 44px, a book serif for the writing, and the system's light or dark setting.
 - **Empty states and success states matter.** "No chapters yet: write chapter 1" with a button beats an empty table; "Your files are ready" with numbers and a file list beats a path on disk.
 
+## A writing tool, not only a publishing tool
+
+Authors spend far more time writing than publishing, so the editor got the same care:
+
+- **A textarea can still feel like a modern editor.** We kept a plain `<textarea>` (spell check, undo, mobile keyboards and screen readers all just work) and put a transparent copy of the text behind it, laid out with exactly the same font and wrapping. The copy makes the box grow with the text (so the page scrolls, and the toolbar can stay at the top), shows search matches, and tells us where the caret is for typewriter scrolling.
+- **Change text the way typing does.** Buttons, Tidy punctuation and Replace use the browser's "insert text" command, so Ctrl+Z undoes them like anything the author typed.
+- **Tidy punctuation must respect the format.** Curly quotes and dashes are easy; not breaking Serial Markdown is the work: scene breaks (`---` is one), picture file names, `\` escapes, web addresses, and quotes next to `*` markers (in `*"Hi"*` the quote opens). We check it on every example chapter: the parsed structure is identical before and after.
+- **Keep the preview honest and the shortcuts familiar**: Ctrl+B/I/U toggle on and off, an empty selection styles the word under the caret, and styles are applied paragraph by paragraph because they can't cross a blank line.
+
 ## Running the same app in a browser only
 
 A web version (for a live demo with no install) turned out to need surprisingly little new code, because of one decision: **every request the screens make goes through one handler** (`lib/api.js`), and the platform (where files live, how the seal is stored, how publishing writes) is passed in. The computer version passes in folders and Node's crypto; the web version passes in the browser's database and its built-in Ed25519.

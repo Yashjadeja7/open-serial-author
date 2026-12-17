@@ -6,7 +6,7 @@
 //
 // What goes in:
 //   index.html, app.js, style.css   the same interface as the local version (from public/)
-//   lib/*.js                         the text, money and offers helpers the page uses
+//   lib/*.js                         the shared helpers the page uses (lib/page-libs.js lists them)
 //   engine.js                        the app's engine (lib/*.js) wrapped so a browser can load it,
 //                                    with small stand-ins for Node's built-ins (lib/browser/shims.js)
 //   boot.js                          runs the engine in the page, in place of the local server
@@ -14,6 +14,8 @@
 // No packages: this script is the whole "bundler".
 const fs = require('fs');
 const path = require('path');
+
+const { PAGE_LIBS, wrapForPage } = require('../lib/page-libs');
 
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2);
@@ -105,9 +107,6 @@ function examples() {
   });
 }
 
-// Wrap a CommonJS file for a <script> tag, as the local server does.
-const wrapped = (file, name) => `(function(){var module={exports:{}};var exports=module.exports;\n${fs.readFileSync(path.join(ROOT, file), 'utf8')}\nwindow.${name}=module.exports;})();\n`;
-
 function main(OUT = DEFAULT_OUT) {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(path.join(OUT, 'lib'), { recursive: true });
@@ -115,9 +114,7 @@ function main(OUT = DEFAULT_OUT) {
   const html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
   if (!html.includes('<script src="app.js"></script>')) throw new Error('index.html changed: update build-web.js');
   fs.writeFileSync(path.join(OUT, 'index.html'), html.replace('<script src="app.js"></script>', '<script src="engine.js"></script>\n<script src="boot.js"></script>\n<script src="app.js"></script>'));
-  fs.writeFileSync(path.join(OUT, 'lib', 'serial-markdown.js'), wrapped('lib/vendor/serial-markdown.js', 'SerialMarkdown'));
-  fs.writeFileSync(path.join(OUT, 'lib', 'offers.js'), wrapped('lib/vendor/offers.js', 'Offers'));
-  fs.copyFileSync(path.join(ROOT, 'lib', 'money.js'), path.join(OUT, 'lib', 'money.js'));
+  for (const [url, file, name] of PAGE_LIBS) fs.writeFileSync(path.join(OUT, url), wrapForPage(fs.readFileSync(path.join(ROOT, file), 'utf8'), name));
   fs.writeFileSync(path.join(OUT, 'engine.js'), engine());
   fs.copyFileSync(path.join(ROOT, 'lib', 'browser', 'boot.js'), path.join(OUT, 'boot.js'));
   fs.writeFileSync(path.join(OUT, 'examples.json'), JSON.stringify(examples()));

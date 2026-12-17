@@ -24,6 +24,28 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
+// Small line icons (24x24, drawn with the text colour), for toolbars.
+const ICONS = {
+  heading: 'M6 4v16M18 4v16M6 12h12',
+  scene: 'M3 12h5M16 12h5M12 8.5l3.5 3.5-3.5 3.5-3.5-3.5z',
+  letter: 'M5 5v14M9 7h10M9 12h10M9 17h6',
+  picture: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 16l5-5 5 5M14 14l2-2 5 5M15.5 8.5h.01',
+  find: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  tidy: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
+  history: 'M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4.5h4.5M12 7.5V12l3 2',
+  focus: 'M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3',
+  typewriter: 'M4 7h16M4 12h16M4 17h10',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
 // Replace an element's contents, skipping empty pieces (the DOM would print "null").
 function fill(el, ...kids) {
   el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
@@ -66,13 +88,38 @@ function toast(msg) {
 }
 const fail = (e) => { console.error(e); toast(e.message || String(e)); };
 
+// Listeners that belong to one page (keyboard shortcuts and the like), removed when the page changes.
+let pageListeners = [];
+function onPage(target, type, fn, opts) {
+  target.addEventListener(type, fn, opts);
+  pageListeners.push(() => target.removeEventListener(type, fn, opts));
+}
+
+// A dialog over the page: the browser's own <dialog>, so Esc closes it and focus stays inside.
+// actions: buttons for the bottom row. Returns the dialog; it removes itself when closed.
+let dialogCount = 0;
+function modal(title, body, actions = [], opts = {}) {
+  const id = `dlg${++dialogCount}`;
+  const dlg = h('dialog', { class: `modal ${opts.wide ? 'wide' : ''}`, 'aria-labelledby': id },
+    h('div', { class: 'modal-head' }, h('h2', { id }, title), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close', onclick: () => dlg.close() }, h('span', { 'aria-hidden': 'true', class: 'close-x' }, '×'))),
+    h('div', { class: 'modal-body', tabindex: '-1', autofocus: true }, body),
+    actions.length ? h('div', { class: 'modal-foot' }, actions) : null);
+  dlg.addEventListener('close', () => { dlg.remove(); if (opts.onclose) opts.onclose(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // a click outside it
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+
 // ---------- autosave ----------
 // Each page sets `saver`. Any change calls markDirty(); a second later the page saves itself.
 let saver = null;
 let dirty = false;
 let changeCount = 0;
 let saveTimer = null;
-const setStatus = (t, cls = '') => document.querySelectorAll('.save-status').forEach((s) => { s.textContent = t; s.className = `save-status hint ${cls}`; });
+// The status reads "All changes saved ✓"; narrow bars show a short version ("Saved ✓").
+const savedText = (t, short = t) => [h('span', { class: 'long' }, t), h('span', { class: 'short', 'aria-hidden': 'true' }, short)];
+const setStatus = (t, cls = '', short) => document.querySelectorAll('.save-status').forEach((s) => { fill(s, savedText(t, short)); s.className = `save-status hint ${cls}`; });
 function markDirty() {
   dirty = true;
   changeCount++;
@@ -86,14 +133,14 @@ async function flush() {
   const at = changeCount;
   try {
     await saver();
-    if (changeCount === at) { dirty = false; setStatus('All changes saved ✓', 'ok'); }
+    if (changeCount === at) { dirty = false; setStatus('All changes saved ✓', 'ok', 'Saved ✓'); }
     return true;
   } catch (e) {
-    setStatus(`Not saved: ${e.message}`, 'bad');
+    setStatus(`Not saved: ${e.message}`, 'bad', 'Not saved');
     return false;
   }
 }
-const saveStatus = () => h('span', { class: 'save-status hint ok', role: 'status' }, 'All changes saved ✓');
+const saveStatus = () => h('span', { class: 'save-status hint ok', role: 'status' }, savedText('All changes saved ✓', 'Saved ✓'));
 window.addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.preventDefault(); } });
 document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } });
 
@@ -286,6 +333,9 @@ async function route() {
   if (dirty) await flush(); // leaving a page saves it first
   saver = null;
   dirty = false;
+  for (const off of pageListeners) off();
+  pageListeners = [];
+  document.body.classList.remove('focus-mode');
   setMenu(false);
   forgetPictures();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -758,197 +808,6 @@ function novelCopies(proj, slug) {
       h('p', { class: 'hint' }, 'This app makes the download file, a .torrent file next to it, and its magnet link, but doesn’t connect to any network itself. To share it, open the .torrent file in a torrent program (or add the file to an IPFS program) and leave it running. Each new publish makes a new file with a new link, and that link can’t be written inside the story file itself (the story file is inside the download), so share it on your web page.')));
 }
 
-// ---------- chapter editor ----------
-
-async function viewEntry(slug, id) {
-  const [data, t] = await Promise.all([api('GET', `api/novels/${slug}`), api('GET', `api/novels/${slug}/texts/${id}`)]);
-  const proj = data.project;
-  const e = proj.entries.find((x) => x.id === id);
-  if (!e) throw new Error('That chapter doesn’t exist any more.');
-  const isNotice = e.type === 'notice';
-  e.notes = e.notes || [];
-  e.pending = e.pending || {};
-  const wasReleased = Boolean(e.released); // readers already have a version of it
-
-  let textDirty = false;
-  saver = async () => {
-    const sendText = textDirty;
-    textDirty = false;
-    await api('PUT', `api/novels/${slug}`, proj);
-    if (sendText) await api('PUT', `api/novels/${slug}/texts/${id}`, { text: area.value }).catch((err) => { textDirty = true; throw err; });
-  };
-
-  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; } });
-  titleBox.setAttribute('aria-label', isNotice ? 'Headline' : 'Chapter title');
-  const heading = h('span', {}, e.title);
-  const area = h('textarea', { class: 'story', spellcheck: 'true', 'aria-label': isNotice ? 'News text' : 'Chapter text', placeholder: 'Start writing here…' }, t.text);
-  const preview = h('div', { class: 'preview', lang: proj.novel.language || 'en', dir: proj.novel.direction || 'auto' });
-  const problems = h('div', {});
-  const stats = h('span', { class: 'small muted' });
-  const refresh = () => {
-    const src = area.value;
-    preview.innerHTML = md.render(md.parse(src)); // escapes everything; pictures only through <img>
-    for (const img of preview.querySelectorAll('img')) {
-      const s = img.getAttribute('src');
-      if (md.isRelativeLink(s) && /^images\//.test(s)) setSrc(img, `api/novels/${slug}/files/${s}`);
-      else img.removeAttribute('src');
-    }
-    if (!src.trim()) preview.append(h('p', { class: 'placeholder' }, 'Your words will appear here, as readers will see them.'));
-    const st = md.stats(src);
-    stats.textContent = `${st.words.toLocaleString()} words · about ${Math.max(1, Math.round(st.words / 230))} min read`;
-    const lint = md.lint(src);
-    fill(problems, lint.length
-      ? h('div', { class: 'panel' }, h('h3', {}, 'Things to look at'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
-      : h('p', { class: 'small ok-text' }, '✓ No problems spotted in the text.'));
-  };
-  area.addEventListener('input', () => { textDirty = true; markDirty(); clearTimeout(area._t); area._t = setTimeout(refresh, 150); });
-
-  // Toolbar: wrap the selection, or insert at the cursor.
-  const wrap = (marker) => () => {
-    const { selectionStart: a, selectionEnd: b, value: v } = area;
-    area.setRangeText(marker + v.slice(a, b) + marker, a, b, 'select');
-    area.focus(); area.dispatchEvent(new Event('input'));
-  };
-  const insertLine = (line) => () => {
-    const { selectionStart: a, value: v } = area;
-    const before = v.slice(0, a);
-    const pre = before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
-    area.setRangeText(`${pre}${line}\n\n`, a, a, 'end');
-    area.focus(); area.dispatchEvent(new Event('input'));
-  };
-  const prefixLines = (prefix) => () => {
-    let { selectionStart: a, selectionEnd: b, value: v } = area;
-    a = v.lastIndexOf('\n', a - 1) + 1;
-    area.setRangeText(v.slice(a, b).split('\n').map((l) => prefix + l).join('\n'), a, b, 'select');
-    area.focus(); area.dispatchEvent(new Event('input'));
-  };
-  const picDesc = h('input', { type: 'text', placeholder: 'e.g. “A hand-drawn map of the river with four bridges”' });
-  const picFile = h('input', { type: 'file', accept: 'image/*' });
-  const picBox = h('div', { class: 'panel', hidden: true },
-    h('h3', {}, 'Add a picture'), field('Picture', picFile, 'A picture file under 2 MB.'), field('Describe it in words', picDesc, 'Needed: read aloud to readers who can’t see it.'),
-    h('div', { class: 'row' }, h('button', { class: 'shrink', onclick: async () => {
-      const f = picFile.files[0];
-      if (!f) return toast('Choose a picture first');
-      if (!picDesc.value.trim()) { picDesc.focus(); return toast('Please describe the picture in a few words'); }
-      try {
-        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', name: f.name, data: await fileToBase64(f) });
-        insertLine(`![${picDesc.value.trim().replace(/[\[\]]/g, '')}](${r.name})`)();
-        picBox.hidden = true; picDesc.value = ''; picFile.value = '';
-      } catch (err) { fail(err); }
-    } }, 'Add to the text'), h('button', { class: 'plain shrink', onclick: () => { picBox.hidden = true; } }, 'Cancel')));
-  const toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Formatting' },
-    h('button', { type: 'button', title: 'Bold', 'aria-label': 'Bold', onclick: wrap('**') }, h('b', {}, 'B')),
-    h('button', { type: 'button', title: 'Italic', 'aria-label': 'Italic', onclick: wrap('*') }, h('i', {}, 'I')),
-    h('button', { type: 'button', title: 'Underline', 'aria-label': 'Underline', onclick: wrap('++') }, h('u', {}, 'U')),
-    h('span', { class: 'sep', 'aria-hidden': 'true' }),
-    h('button', { type: 'button', onclick: prefixLines('# ') }, 'Heading'),
-    h('button', { type: 'button', onclick: insertLine('* * *') }, 'Scene break'),
-    h('button', { type: 'button', title: 'For letters, signs, messages, status windows', onclick: prefixLines('> ') }, 'Letter or message'),
-    isNotice ? null : h('button', { type: 'button', onclick: () => { picBox.hidden = false; picFile.focus(); } }, 'Picture'));
-
-  // When can readers read it?
-  const releaseBox = h('div', {});
-  const drawRelease = () => {
-    const mode = !e.published ? 'draft' : isFuture(e.published) ? 'later' : 'now';
-    const when = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', value: toLocalInput(e.published), oninput: (ev) => { if (ev.target.value) { e.published = fromLocalInput(ev.target.value); markDirty(); } } });
-    fill(releaseBox,
-      radio('rel', mode === 'draft', 'Not yet', () => { e.published = null; markDirty(); drawRelease(); }, 'Keep it as a draft. Drafts are never published.'),
-      radio('rel', mode === 'now', mode === 'now' && e.published ? `Published (${fmtDate(e.published)})` : 'Now', () => { e.published = nowLocal(); markDirty(); drawRelease(); }, 'Readers get it the next time you publish.'),
-      radio('rel', mode === 'later', 'Later, on a date I choose', () => { const d = new Date(Date.now() + 864e5); d.setHours(18, 0, 0, 0); e.published = fromLocalInput(toLocalInput(d.toISOString())); markDirty(); drawRelease(); }, 'The text stays private until then.'),
-      mode !== 'draft' ? h('div', { class: 'indent' }, field(mode === 'later' ? 'Goes out on' : 'Published on', when, `Your time zone (UTC${offsetText()}).${mode === 'later' ? ' Remember to publish again after this time.' : ''}`)) : null);
-  };
-
-  // Who can read it?
-  const accessBox = h('div', {});
-  const waysOut = h('div', { class: 'small' });
-  const drawWays = () => {
-    if (e.access !== 'locked') return fill(waysOut);
-    const { ways, buyable } = waysFor(proj, e);
-    fill(waysOut, buyable ? h('p', {}, h('strong', {}, 'Readers can: '), waysText(ways).join(' · ')) : h('p', { class: 'bad-text' }, 'Nobody can buy it yet. Give it a price here, or add a membership or other offer under “Selling”.'));
-  };
-  const drawAccess = () => {
-    if (isNotice) return;
-    const locked = e.access === 'locked';
-    e.price = e.price || [];
-    fill(accessBox,
-      radio('acc', !locked, 'Everyone, for free', () => { e.access = 'free'; markDirty(); drawAccess(); }),
-      radio('acc', locked, 'Only paying readers for now (early access)', () => { e.access = 'locked'; markDirty(); drawAccess(); }, 'Readers who pay (or wait) read it first. It can become free for everyone later.'),
-      locked ? h('div', { class: 'indent' },
-        field('Price to buy just this chapter', priceEditor(e.price, drawWays), 'Optional if a membership or other offer covers it.'),
-        field('Free for everyone from', h('input', { type: 'datetime-local', value: toLocalInput(e.free_on), oninput: (ev) => { if (ev.target.value) e.free_on = fromLocalInput(ev.target.value); else delete e.free_on; markDirty(); drawWays(); } }), 'Optional. When early access ends, it becomes free automatically next time you publish.'),
-        h('details', {}, h('summary', { class: 'small' }, 'Membership level'), field('Lowest membership level that unlocks it', text(e, 'tier', { type: 'number', number: true, placeholder: '1', onchange: drawWays }), 'Only matters if you sell more than one membership level.')),
-        waysOut) : null);
-    drawWays();
-  };
-
-  const vols = proj.novel.volumes || [];
-  const settings = h('div', {},
-    h('div', { class: 'panel' }, h('h2', {}, 'When can readers read it?'), releaseBox),
-    isNotice ? null : h('div', { class: 'panel' }, h('h2', {}, 'Who can read it?'), accessBox),
-    wasReleased ? h('div', { class: 'panel' }, h('h2', {}, 'Changing something readers already have?'),
-      h('p', { class: 'hint' }, `Readers get the new text next time you publish. ${e.released.revision ? `This is version ${e.released.revision.number}.` : ''}`),
-      field('What did you change? (optional)', text(e.pending, 'note', { max: 500, placeholder: 'Fixed a few typos' })),
-      checkbox(e.pending, 'major', 'This changes the story — tell readers it was revised. Leave unticked for typos and small fixes.')) : null,
-    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? ' — notes' : ' — teaser, number, volume, warnings, author’s notes')),
-      isNotice ? null : field('Teaser or “previously on…”', text(e, 'summary', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “Wren follows the dotted bridge, and the fox finally speaks.”' }), 'Optional. One or two lines readers see before they open it. Plain text, and keep it spoiler-free.'),
-      isNotice ? null : h('div', { class: 'row' },
-        field('Number', text(e, 'number', { type: 'number', number: true }), 'Its place in the story. 3.5 puts it between 3 and 4.'),
-        e.type === 'extra' ? field('Shown as', text(e, 'label', { max: 50, placeholder: 'Side Story' }), 'Instead of “Chapter”.') : null,
-        vols.length ? field('Volume', select(e, 'volume', [['', 'None'], ...vols.map((v) => [v.id, v.title])])) : null),
-      isNotice ? null : field('Extra content warnings for this chapter', warningsPicker(e, 'warnings')),
-      ['before', 'after'].map((pos) => {
-        let n = e.notes.find((x) => x.position === pos);
-        const box = h('textarea', { rows: 2, placeholder: pos === 'before' ? 'Shown before the chapter' : 'e.g. “Thanks for reading! Come and chat in my [reader community](https://…)”', oninput: (ev) => {
-          if (!n) { n = { position: pos, text: '' }; e.notes.push(n); }
-          n.text = ev.target.value; markDirty();
-        } }, n ? n.text : '');
-        return field(pos === 'before' ? 'Author’s note before' : 'Author’s note after', box, 'Links work here (https:// only).');
-      }),
-      h('p', { class: 'hint' }, `Permanent id: ${e.id}. Reader apps remember each reader’s place by it; it never changes.`)));
-
-  const del = async () => {
-    const msg = wasReleased ? `Delete “${e.title}”? Readers have it already: it disappears for them next time you publish.` : `Delete “${e.title}” and its text?`;
-    if (!confirm(msg)) return;
-    try {
-      proj.entries = proj.entries.filter((x) => x.id !== e.id);
-      clearTimeout(saveTimer); dirty = false;
-      await api('PUT', `api/novels/${slug}`, proj);
-      location.hash = `#/novel/${slug}`;
-    } catch (err) { fail(err); }
-  };
-
-  // Phones and tablets: one pane at a time, switched with "Write" / "Preview".
-  const page = h('div', { class: 'editor-page' });
-  const tabWrite = h('button', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: () => showPane(false) }, 'Write');
-  const tabPreview = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: () => showPane(true) }, 'Preview');
-  const showPane = (preview) => {
-    page.classList.toggle('show-preview', preview);
-    tabWrite.setAttribute('aria-selected', String(!preview));
-    tabPreview.setAttribute('aria-selected', String(preview));
-  };
-  fill(page,
-    h('section', { class: 'write-area', 'aria-label': 'Write' },
-      h('div', { class: 'paper' }, toolbar, area),
-      h('p', { class: 'hint' }, 'Leave a blank line between paragraphs. No need to repeat the title at the top.'),
-      picBox),
-    h('section', { class: 'preview-area', 'aria-label': 'Preview' },
-      h('div', { class: 'paper' }, h('div', { class: 'preview-head' }, h('span', { class: 'small muted' }, 'How readers will see it'), stats), preview)),
-    h('aside', { class: 'settings-area', 'aria-label': 'Chapter settings' }, problems, settings));
-
-  fill($app,
-    h('div', { class: 'crumb' }, h('a', { href: `#/novel/${slug}` }, `← ${proj.novel.title}`)),
-    h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
-    h('div', { class: 'small muted' }, isNotice ? 'News for readers' : entryLabel(e)),
-    titleBox,
-    h('div', { class: 'pane-tabs', role: 'tablist', 'aria-label': 'Write or preview' }, tabWrite, tabPreview),
-    page,
-    h('div', { class: 'sticky-actions' }, saveStatus(), h('span', { style: 'flex:1' }), h('a', { class: 'button plain', href: `#/novel/${slug}` }, 'Back to chapters'), h('button', { class: 'danger', onclick: del }, 'Delete')));
-  drawRelease();
-  drawAccess();
-  refresh();
-  if (!t.text && /^(Chapter \d+|News|Side story)$/.test(e.title)) { titleBox.focus(); titleBox.select(); }
-}
-
 // ---------- publish ----------
 
 function fixLink(p) {
@@ -1059,4 +918,5 @@ function viewPublish() {
     out);
 }
 
-route();
+// Start once every screen's script has loaded (editor.js and the others come after this file).
+document.addEventListener('DOMContentLoaded', route);

@@ -72,6 +72,7 @@ The chapter editor is made for long writing sessions:
 - **Words this session** ("+412 this session") and an optional **word target** for each chapter, with a progress bar. A new chapter keeps the target of the one before.
 - **History**: the desk keeps earlier versions of each chapter by itself: about every five minutes while you write, right away if you cut a lot, and whenever you publish, replace all, tidy punctuation or restore. Compare any version with your text now (added and removed words are marked), read it, and restore it. Restoring is undoable: your text from before goes into History too, and Ctrl+Z also works. Versions stay with your work and are never published.
 - **Tidy punctuation**: curly quotes, em dashes from `--` and ellipses from `...`. It shows every change first, never touches scene breaks, pictures, web addresses or anything after a `\`, and Ctrl+Z puts it back.
+- **Daily goal and streaks**: *Your writing* on the home page shows today's words against a daily goal you choose, your current and best streak, and a chart of the words you wrote each day for the last 30 days (with a table of the same numbers). The editor's bar shows today's words too. How it counts: the first time you save a chapter on a day, its length is that day's start; the day's words are how much each chapter grew since. Cutting never takes words away, and replace all, Tidy and restoring a version don't count as writing. Days follow your device's clock.
 
 Everything saves by itself as you type. The app is laid out for each screen: a sidebar on computers, a fold-away menu on tablets, and a bottom bar on phones. It follows your device's light or dark setting.
 
@@ -128,6 +129,7 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 |---|---|---|
 | Your work (chapters, settings) | `workspace/` in this folder | No |
 | Earlier versions of chapters (History), and undo for *replace all* | `desk/` folders inside `workspace/novels/` | No (never published) |
+| Your daily goal and words per day | `workspace/desk/journal.json` | No (never published) |
 | The files to upload | `workspace/export/`, one folder per web address | **Yes**, only this |
 | Your secret seal | `.open-serial-author/keys/` in your home folder | **Never**. Keep the backup file safe |
 
@@ -179,12 +181,13 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/publish.js` | Check, then write the export folder and remember what was released |
 | `lib/store.js` | Reads and writes the workspace, including the desk's own records (`desk/` folders: History, undo for *replace all*), which are never published |
 | `lib/history.js` | History: when to keep a version of a chapter, and how many |
+| `lib/journal.js` | The writing journal: words written each day, the daily goal and streaks (the counting rule is at the top) |
 | `lib/keys.js` | Makes, stores and restores the secret seal, always outside the workspace |
 | `lib/images.js` | Removes hidden details (camera, dates, GPS location, file paths) from pictures, without re-compressing them |
 | `lib/zip.js`, `lib/bundle.js` | The download copy (ZIP), checking it like a reader app, and its magnet link |
 | `lib/vendor/` | Reference code copied unchanged from the standard's repo |
 | `lib/browser/` | The web version: small stand-ins for Node's built-ins (`shims.js`), storage and seal in the browser (`env.js`), start-up (`boot.js`) |
-| `public/` | The app you see: `app.js` (helpers, menus, novels, profile, publishing), `editor.js` (the chapter editor), `find.js` (find and replace in the whole novel), `history.js` (a chapter's History) |
+| `public/` | The app you see: `app.js` (helpers, menus, novels, profile, publishing), `editor.js` (the chapter editor), `find.js` (find and replace in the whole novel), `history.js` (a chapter's History), `goals.js` (*Your writing*: goal, streaks and the words-per-day chart) |
 | `bin/export.js` | Publish from the command line (`npm run publish-due`) |
 | `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`), and serve it with the right headers (locally or in Docker) |
 | `vercel.json`, `netlify.toml`, `Dockerfile`, `.github/workflows/pages.yml` | Hosting the web version (see [Host it anywhere](#host-it-anywhere)) |
@@ -197,7 +200,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-74 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing), and History (a version every five minutes of writing and before big changes, the newest kept, published versions marked, comparing word by word). And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
+79 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing), and History (a version every five minutes of writing and before big changes, the newest kept, published versions marked, comparing word by word), and the writing journal (growth per chapter per day, cuts never negative, replacing and restoring not counted, streaks that survive an unfinished today, goals). And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
 
 ## Testing with a reader app
 

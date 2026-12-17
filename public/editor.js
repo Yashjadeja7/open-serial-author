@@ -3,7 +3,7 @@
 // Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
-/* global md, Editing, openHistory, whenText, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText,
+/* global md, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText,
    markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
@@ -34,11 +34,18 @@ async function viewEntry(slug, id) {
   const wasReleased = Boolean(e.released); // readers already have a version of it
 
   let textDirty = false;
+  // Words changed by restoring, replacing or tidying since the last save: not counted as writing today.
+  let notTyped = 0;
+  const untyped = (before, after) => { notTyped += md.stats(after).words - md.stats(before).words; };
   saver = async () => {
     const sendText = textDirty;
     textDirty = false;
     await api('PUT', `api/novels/${slug}`, proj);
-    if (sendText) await api('PUT', `api/novels/${slug}/texts/${id}`, { text: area.value }).catch((err) => { textDirty = true; throw err; });
+    if (!sendText) return;
+    const n = notTyped;
+    notTyped = 0;
+    const r = await api('PUT', `api/novels/${slug}/texts/${id}`, { text: area.value, day: localDay(), notTyped: n }).catch((err) => { textDirty = true; notTyped += n; throw err; });
+    drawToday(r);
   };
 
   const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; } });
@@ -71,6 +78,12 @@ async function viewEntry(slug, id) {
   const readTime = h('span', { class: 'small muted' });
   const wordsNow = h('span', {});
   const sessionWords = h('span', { class: 'session' });
+  const todayWords = h('span', { class: 'today-words' });
+  // Today's words in every chapter, against the daily goal (from the writing journal).
+  function drawToday({ today = 0, goal = null } = {}) {
+    if (!goal && !today) return fill(todayWords);
+    fill(todayWords, h('span', { 'aria-hidden': 'true' }, ' · '), goal ? `${today >= goal ? '✓ ' : ''}${today.toLocaleString()} of ${goal.toLocaleString()} today` : `${today.toLocaleString()} today`);
+  }
   const targetBox = h('div', { class: 'target' });
   const sessionStart = md.stats(t.text).words;
   let words = sessionStart;
@@ -193,6 +206,7 @@ async function viewEntry(slug, id) {
   const keepVersion = async (reason) => { try { await flush(); await api('POST', `api/novels/${slug}/versions/${id}`, { reason }); } catch {} };
   const showHistory = () => openHistory({ slug, id, title: e.title, current: () => area.value, restore: async (v) => {
     await keepVersion('restore');
+    untyped(area.value, v.text);
     typeInto(area, 0, area.value.length, v.text);
     area.setSelectionRange(0, 0);
     toast(`Restored the version from ${whenText(v.at)}. Your text from before is in History too, and ${keyName('Z')} puts it back.`);
@@ -222,6 +236,7 @@ async function viewEntry(slug, id) {
       h('button', { type: 'button', onclick: async () => {
         dlg.close();
         await keepVersion('tidy');
+        untyped(area.value, r.text);
         typeInto(area, 0, area.value.length, r.text);
         area.setSelectionRange(0, 0);
         toast(`Tidied ${plural(r.count, 'thing')}. ${keyName('Z')} puts it back.`);
@@ -300,6 +315,7 @@ async function viewEntry(slug, id) {
     const v = area.value;
     const out = Editing.replaceOne(v, m.start, findInput.value, replaceInput.value, findOpts);
     if (out === null) return runFind(m.start);
+    untyped(v, out);
     typeInto(area, m.start, m.end, out.slice(m.start, out.length - (v.length - m.end))); // runs the search again
     replaceInput.focus();
     showMatches();
@@ -314,6 +330,7 @@ async function viewEntry(slug, id) {
     // Only the stretch from the first match to the last changes, as one step for Undo.
     const a = found[0].start;
     const b = found[found.length - 1].end;
+    untyped(v, r.text);
     typeInto(area, a, b, r.text.slice(a, r.text.length - (v.length - b)));
     replaceInput.focus();
     toast(`Replaced ${plural(r.count, 'match', 'matches')}. ${keyName('Z')} in the text puts them back.`);
@@ -479,12 +496,13 @@ async function viewEntry(slug, id) {
     page,
     leaveFocus,
     h('div', { class: 'sticky-actions editor-bar' }, saveStatus(),
-      h('span', { class: 'bar-words small muted' }, wordsNow, h('span', { 'aria-hidden': 'true' }, ' · '), sessionWords), targetBox,
+      h('span', { class: 'bar-words small muted' }, wordsNow, h('span', { 'aria-hidden': 'true' }, ' · '), sessionWords, todayWords), targetBox,
       h('span', { class: 'grow' }), h('a', { class: 'button plain', href: `#/novel/${slug}` }, 'Back to chapters'), h('button', { class: 'danger', onclick: del }, 'Delete')));
   drawRelease();
   drawAccess();
   drawMirror();
   refresh();
+  api('GET', `api/journal/${localDay()}`).then(drawToday, () => {});
   if (!t.text && /^(Chapter \d+|News|Side story)$/.test(e.title)) { titleBox.focus(); titleBox.select(); }
   // Arriving from the novel's find page: show that match.
   let jump = null;

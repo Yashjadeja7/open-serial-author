@@ -165,6 +165,8 @@ function fromLocalInput(v) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00${offsetText(d)}`;
 }
 const nowLocal = () => fromLocalInput(toLocalInput(new Date().toISOString()));
+// Today on this device's calendar, as YYYY-MM-DD (the writing journal counts the author's own days).
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const isFuture = (iso) => iso && Date.parse(iso) > Date.now();
 const fileToBase64 = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(file); });
@@ -472,6 +474,7 @@ async function viewHome() {
     ws.key.has && !ws.key.example && !ws.key.backedUp ? h('div', { class: 'notice bad' }, 'Your seal isn’t backed up yet. ', h('a', { href: '#/profile' }, 'Back it up now'), ' — it only takes a minute.') : null,
     ws.key.example ? h('div', { class: 'notice warn' }, 'This example uses a practice seal that anyone can copy. ', h('a', { href: '#/profile' }, 'Make your own'), ' before you publish for real.') : null,
     gettingStarted(),
+    ws.novels.length ? writingPanel() : null,
     h('h2', {}, 'My novels'),
     ws.novels.length
       ? h('div', { class: 'novel-grid' }, ws.novels.map(card),

@@ -129,9 +129,16 @@ The web version is a folder of plain files, and we wanted one build that works o
 - **The preview copy is built even if download copies are switched off**, and, like the real one, it holds only released, free chapters: never drafts or early-access text.
 - The protocol is small enough to test without a browser: `lib/reader-link.js` takes the browser's parts (open a window, listen, start a timer) as arguments, and the tests pass in pretend ones.
 
+## Connecting to the author's own host
+
+- **The host runs the novel's own site, so the desk derives every address from the novel's address**, not from the address the author typed for the host. That keeps a local test copy (`http://127.0.0.1:7400/sites/<site>/`) usable without publishing test addresses, and the desk warns if the typed address is some other site.
+- **`connect` goes in even for a free novel** once there is a host: readers sign in through it to comment, and the validator warns about a comments API without it.
+- **Locked text needs its own folder, outside the one to upload.** The host reads `texts/<id>.md` and `images/…` per novel folder from a private folder; the desk writes exactly that to `workspace/private/` (refusing a folder inside the export, or holding it), cleans the pictures with the same code as public ones, and empties the folder when the host is removed so a chapter that became free isn't kept there. Before this, the host read the workspace's own `files/`, whose pictures still had their hidden details.
+- **A locked chapter with no text is an error once there's a host**, since readers would pay for nothing.
+
 ## What isn't built yet
 
-- Taking payments and giving buyers their private copies (needs a payment host).
+- A real payment service: the reference host takes test payments only.
 - Glossary, audio narration and voice notes, moods and music, and translations in the editor (the build passes translation links through if present in the project file).
 - Several pen names in one place: today each pen name needs its own workspace.
 - Changing to a new seal while keeping readers' trust (the standard's key-change steps).

@@ -29,6 +29,7 @@ const PORT = Number(process.env.PORT || 5180);
 const store = new Store(process.env.AUTHOR_WORKSPACE || path.join(ROOT, 'workspace'));
 const KEYS_DIR = keys.defaultKeysDir();
 const EXPORT_DIR = path.join(store.dir, 'export');
+const PRIVATE_DIR = path.join(store.dir, 'private'); // locked chapters for the author's host (never uploaded)
 const MAX_BODY = 8 * 1024 * 1024;
 
 // Find a file under a folder without ever leaving it.
@@ -60,6 +61,7 @@ const env = {
   store,
   readerAppUrl: readerAppUrl(process.env.READER_APP_URL),
   exportDir: EXPORT_DIR,
+  privateDir: PRIVATE_DIR,
   specRepo: specRepo(),
   exported: () => fs.existsSync(path.join(EXPORT_DIR, MARKER)),
   examples: listExamples,
@@ -81,15 +83,16 @@ const env = {
     import: (seed) => keys.importKey(KEYS_DIR, seed, store.dir),
   },
   prepare: (now, workspace) => prepare(store, { now, keysDir: KEYS_DIR, workspace }),
-  publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR }),
+  publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR, privateDir: PRIVATE_DIR }),
   exportFile: (rel) => readIf(within(EXPORT_DIR, rel)),
   verifyBundle,
-  openExport() {
-    // Show the export folder in the computer's file manager.
-    if (!fs.existsSync(EXPORT_DIR)) throw new HttpError(404, 'Publish first: there are no files yet.');
+  // Show the export folder (or the locked chapters' folder) in the computer's file manager.
+  openExport(which) {
+    const dir = which === 'private' ? PRIVATE_DIR : EXPORT_DIR;
+    if (!fs.existsSync(dir)) throw new HttpError(404, 'Publish first: there are no files yet.');
     const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-    spawn(cmd, [EXPORT_DIR], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-    return { ok: true, dir: EXPORT_DIR };
+    spawn(cmd, [dir], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return { ok: true, dir };
   },
 };
 

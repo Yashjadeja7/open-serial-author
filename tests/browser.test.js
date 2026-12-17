@@ -102,6 +102,31 @@ test('web version: publishing gives the same files as the local version, sealed 
   }
 });
 
+test('web version: with the author’s own host, the public and private files match the local version', async () => {
+  const { OSA, examples } = loadEngine();
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  env.loadExampleInto(store, examples.find((x) => x.name === 'worked-example'));
+  const local = exampleStore().store;
+  for (const s of [store, local]) {
+    const p = s.getProject('the-cartographers-fox');
+    p.host = { address: 'https://cartographers-fox.example/' };
+    p.novel.reported = { views: 10, supporters: 2, updated: '2026-11-28T10:00:00Z' };
+    s.saveProject(p);
+    s.saveFile('the-cartographers-fox', 'images/map.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><metadata>Asha</metadata><rect width="4" height="4"/></svg>'));
+    s.saveText('the-cartographers-fox', 'the-toll-keeper', `${s.getText('the-cartographers-fox', 'the-toll-keeper')}\n![A map.](images/map.svg)\n`);
+  }
+  const web = await OSA.require('lib/build.js').build(store.load(), { now: NOW });
+  const here = await build(local.load(), { now: NOW });
+  assert.deepEqual([...web.problems.filter((p) => p.level === 'error')], []);
+  for (const [name, a, b] of [['public', web.files, here.files], ['private', web.privateFiles, here.privateFiles]]) {
+    assert.deepEqual([...a.keys()].sort(), [...b.keys()].sort(), name);
+    for (const [p, bytes] of b) if (!/\.(zip|torrent)$/.test(p)) assert.ok(Buffer.from(a.get(p)).equals(bytes), `${name}: ${p} is identical`);
+  }
+  assert.equal(web.privateFiles.size, 2);
+  assert.ok(!Buffer.from(web.privateFiles.get('cartographers-fox.example/images/map.svg')).includes(Buffer.from('Asha')));
+});
+
 test('web version: the same requests work against the browser’s workspace', async () => {
   const { OSA } = loadEngine();
   const { handle } = OSA.require('lib/api.js');

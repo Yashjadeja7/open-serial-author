@@ -588,8 +588,8 @@ async function viewNovel(slug, tab) {
     const saved = await api('PUT', `api/novels/${slug}`, proj);
     proj.retiredIds = saved.retiredIds;
   };
-  const tabs = [['chapters', 'Chapters'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['copies', 'Keeping it safe']];
-  const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
+  const tabs = [['chapters', 'Chapters'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['readers', 'Readers & money'], ['copies', 'Keeping it safe']];
+  const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   fill($app,
     h('div', { class: 'crumb' }, h('a', { href: '#/' }, '← My novels')),
     h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('div', { class: 'head-actions' }, readerButton(slug), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…'))),
@@ -597,6 +597,9 @@ async function viewNovel(slug, tab) {
     h('nav', { class: 'tabs', 'aria-label': 'Parts of this novel' }, tabs.map(([t, l]) => h('a', { href: `#/novel/${slug}/${t}`, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'page' : null }, l))),
     body,
     h('div', { class: 'sticky-actions' }, saveStatus()));
+  // On a phone the tabs scroll sideways: keep the open one in view.
+  const on = $app.querySelector('.tabs .on');
+  if (on && on.offsetLeft + on.offsetWidth > on.parentElement.clientWidth) on.parentElement.scrollLeft = on.offsetLeft - 16;
 }
 
 function statusText(e) {
@@ -801,12 +804,14 @@ function novelMoney(proj, slug) {
   drawOffers();
   const connectPage = text(nv.connect, 'page', { type: 'url', placeholder: 'https://my-novel.example/unlock' });
   const connectToken = text(nv.connect, 'token', { type: 'url', placeholder: 'https://my-novel.example/unlock/token' });
-  const needsConnect = (locked.length || nv.offers.length) && !(nv.connect.page && nv.connect.token);
+  const hosted = Boolean(proj.host && (proj.host.address || '').trim());
+  const needsConnect = !hosted && (locked.length || nv.offers.length) && !(nv.connect.page && nv.connect.token);
   return h('div', {},
     h('div', { class: 'notice' }, h('strong', {}, 'Optional. '), 'Skip this if your story is free. Here you decide what you’d like to sell; taking real payments needs a payment host and comes later. Reader apps never take money themselves.'),
     h('div', { class: 'panel' }, h('h2', {}, 'Early-access chapters'), overview),
     h('div', { class: 'panel list-edit' }, h('h2', {}, 'Ways to support you'), h('p', { class: 'hint' }, 'Readers see every way to get a locked chapter. Add as many as you like.'), offersBox, h('h3', {}, 'Add one'), addButtons),
-    h('details', { class: 'panel', open: needsConnect || null }, h('summary', {}, h('strong', {}, 'Payment host addresses'), needsConnect ? h('span', { class: 'bad-text' }, ' — needed before you can publish locked chapters') : h('span', { class: 'hint' }, ' — from your payment host')),
+    hosted ? h('div', { class: 'panel' }, h('h2', {}, 'Payment host'), h('p', {}, '✓ Your own host takes payments, at ', h('span', { class: 'mono' }, `${siteOf(nv.address) || ''}/unlock`), '. ', h('a', { href: `#/novel/${slug}/readers` }, 'Change it in Readers & money'), '.')) : null,
+    hosted ? null : h('details', { class: 'panel', open: needsConnect || null }, h('summary', {}, h('strong', {}, 'Payment host addresses'), needsConnect ? h('span', { class: 'bad-text' }, ' — needed before you can publish locked chapters') : h('span', { class: 'hint' }, ' — from your payment host')),
       h('p', { class: 'hint' }, 'Your payment host gives you two web addresses: the page where readers pay, and one reader apps use behind the scenes. Until you have a host, use test addresses.'),
       field('Payment page', connectPage),
       field('Behind-the-scenes address', connectToken),
@@ -883,13 +888,26 @@ function viewPublish() {
     const link = fixLink(p);
     return h('li', { class: p.level }, h('span', { class: 'where' }, `${p.where}: `), p.message, link ? h('span', {}, ' ', h('a', { href: link }, 'Fix this')) : null);
   }));
-  const download = async () => {
-    if (!window.osaLocal) return h('a', { href: 'api/export.zip', download: 'my-published-files.zip' }).click();
-    const r = await window.osaLocal.request('GET', 'api/export.zip');
+  const download = async (which = 'export', name = 'my-published-files.zip') => {
+    if (!window.osaLocal) return h('a', { href: `api/${which}.zip`, download: name }).click();
+    const r = await window.osaLocal.request('GET', `api/${which}.zip`);
     if (!r.file) return toast((r.json && r.json.error) || 'Publish first.');
     const url = URL.createObjectURL(new Blob([r.file.bytes], { type: 'application/zip' }));
-    h('a', { href: url, download: 'my-published-files.zip' }).click();
+    h('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  // Locked chapters for the author's own host: shown apart, with a plain warning.
+  const forHost = (r) => {
+    const sites = [...groupFiles(r.private.files)];
+    const texts = r.private.files.filter((f) => /\/texts\/[^/]+\.md$/.test(f.path)).length;
+    return h('section', { class: 'panel host-files' },
+      h('h2', {}, '🔒 For your host only'),
+      h('p', {}, `${texts === 1 ? 'Your locked chapter is' : `Your ${texts} locked chapters are`} ready for your host, with hidden details removed from their pictures. `,
+        h('strong', {}, 'Don’t upload these with your public files.'), isWeb() ? ' Give the ZIP file’s folder for each site to your host as its private folder.' : ' Give your host the folder for each site as its private folder.'),
+      h('ul', { class: 'plain-list' }, sites.map(([site, list]) => h('li', {}, h('span', { class: 'mono' }, isWeb() ? `${site}/` : `${r.private.dir}/${site}`), h('span', { class: 'muted' }, ` — ${list.length} file${list.length === 1 ? '' : 's'}`)))),
+      isWeb()
+        ? h('button', { class: 'plain shrink', onclick: () => download('private', 'for-my-host-only.zip') }, 'Download locked chapters (ZIP)')
+        : h('button', { class: 'plain shrink', onclick: () => api('POST', 'api/open-export', { which: 'private' }).catch(fail) }, 'Show locked chapters'));
   };
   // The web version previews from memory; the local version from its pretend web host.
   const previewLink = (rep) => window.osaLocal
@@ -918,7 +936,7 @@ function viewPublish() {
             h('div', { class: 'stat' }, h('strong', {}, allSealed ? '✓' : '—'), h('span', {}, allSealed ? 'sealed by you' : 'not sealed'))),
           h('div', { class: 'row' },
             isWeb()
-              ? h('button', { class: 'big shrink', onclick: download }, 'Download my files (ZIP)')
+              ? h('button', { class: 'big shrink', onclick: () => download() }, 'Download my files (ZIP)')
               : h('button', { class: 'big shrink', onclick: () => api('POST', 'api/open-export', {}).catch(fail) }, 'Show my files'),
             ...r.reports.filter((rep) => rep.folder).map(previewLink),
             ...r.reports.filter((rep) => rep.folder).map((rep) => readerButton(rep.slug, r.reports.length > 1 ? `Preview “${rep.title}” in Serial Reader` : 'Preview in Serial Reader'))),
@@ -928,6 +946,7 @@ function viewPublish() {
           : h('div', { class: 'notice good' }, '✓ No problems found. ', published ? '' : 'You’re ready to publish.'),
       errors.length ? h('section', { class: 'panel' }, h('h2', {}, 'Must fix'), problemList(errors)) : null,
       warnings.length ? h('section', { class: 'panel' }, h('h2', {}, 'Worth a look'), h('p', { class: 'hint' }, 'These won’t stop you publishing.'), problemList(warnings)) : null,
+      published && r.written && r.private ? forHost(r) : null,
       published && r.written ? h('section', { class: 'panel' }, h('h2', {}, 'To put it online'),
         h('ol', { class: 'steps-list' },
           h('li', {}, isWeb() ? 'Unzip the file. Inside there is one folder per web address (your novel’s and your profile’s).' : 'Inside the folder there is one folder per web address (your novel’s and your profile’s).'),

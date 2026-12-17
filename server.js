@@ -64,6 +64,8 @@ const env = {
   privateDir: PRIVATE_DIR,
   specRepo: specRepo(),
   exported: () => fs.existsSync(path.join(EXPORT_DIR, MARKER)),
+  fetch: (...a) => fetch(...a), // to the author's own host only
+  hostKeys: keys.hostKeys(KEYS_DIR),
   examples: listExamples,
   loadExample(name) {
     const [, dir] = exampleDirs().find(([n]) => n === name);

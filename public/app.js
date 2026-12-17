@@ -592,7 +592,7 @@ async function viewNovel(slug, tab) {
   const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   fill($app,
     h('div', { class: 'crumb' }, h('a', { href: '#/' }, '← My novels')),
-    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('div', { class: 'head-actions' }, readerButton(slug), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…'))),
+    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('div', { class: 'head-actions' }, readerButton(slug), ebookButton(proj, slug), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…'))),
     openInReader(nv.address),
     h('nav', { class: 'tabs', 'aria-label': 'Parts of this novel' }, tabs.map(([t, l]) => h('a', { href: `#/novel/${slug}/${t}`, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'page' : null }, l))),
     body,

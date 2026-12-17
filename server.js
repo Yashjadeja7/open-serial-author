@@ -143,7 +143,8 @@ const server = http.createServer(async (req, res) => {
       }
       const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : null;
       const r = await handle(env, { method: req.method, parts: parts.slice(1), body });
-      return r.file ? sendBytes(res, r.file.bytes, r.file.type) : sendJson(res, r.status, r.json);
+      if (r.file) return sendBytes(res, r.file.bytes, r.file.type, r.file.name ? { 'Content-Disposition': `attachment; filename="${r.file.name.replace(/[^\w.-]/g, '_')}"` } : {});
+      return sendJson(res, r.status, r.json);
     }
     if (parts[0] === 'sites') {
       // A pretend static host: the exported files, with the headers the spec asks for (core 13.1).

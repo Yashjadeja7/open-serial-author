@@ -127,6 +127,22 @@ test('web version: with the author’s own host, the public and private files ma
   assert.ok(!Buffer.from(web.privateFiles.get('cartographers-fox.example/images/map.svg')).includes(Buffer.from('Asha')));
 });
 
+test('web version: the e-book is the same file as the computer version’s', () => {
+  const { OSA, examples } = loadEngine();
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  env.loadExampleInto(store, examples.find((x) => x.name === 'worked-example'));
+  const { makeEbook } = OSA.require('lib/ebook.js');
+  const here = exampleStore().store.load();
+  const there = store.load();
+  for (const kind of ['published', 'everything']) {
+    const a = makeEbook(there.projects.find((x) => x.project.slug === 'the-cartographers-fox'), there.author, { kind, now: NOW });
+    const b = require('../lib/ebook').makeEbook(here.projects.find((x) => x.project.slug === 'the-cartographers-fox'), here.author, { kind, now: NOW });
+    assert.equal(a.name, b.name);
+    assert.ok(Buffer.from(a.bytes).equals(Buffer.from(b.bytes)), `${kind}: identical bytes`);
+  }
+});
+
 test('web version: the same requests work against the browser’s workspace', async () => {
   const { OSA } = loadEngine();
   const { handle } = OSA.require('lib/api.js');

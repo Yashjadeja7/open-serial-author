@@ -236,7 +236,8 @@ details.panel[open] > summary { margin-bottom: .5rem; }
 input.title-input { font-family: var(--read) !important; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem) !important; font-weight: 600; border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: .2rem 0 !important; margin: 0 0 .75rem; box-shadow: none !important; }
 input.title-input:focus { box-shadow: inset 0 -2px 0 var(--accent) !important; }
 .paper { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; overflow: clip; }
-.toolbar { display: flex; gap: .2rem; flex-wrap: wrap; padding: .4rem; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: var(--sticky-top, 0px); z-index: 5; }
+.paper-head { position: sticky; top: var(--sticky-top, 0px); z-index: 5; background: var(--bg); }
+.toolbar { display: flex; gap: .2rem; flex-wrap: wrap; padding: .4rem; border-bottom: 1px solid var(--line); background: var(--bg); }
 .toolbar button { min-height: 40px; min-width: 40px; padding: .3rem .7rem; font-size: .88rem; font-weight: 500; background: transparent; color: var(--ink); border-color: transparent; border-radius: 8px; }
 .toolbar button:hover { background: var(--line); filter: none; }
 .toolbar button[aria-pressed=true] { background: var(--soft); color: var(--accent); }
@@ -254,6 +255,65 @@ input.title-input:focus { box-shadow: inset 0 -2px 0 var(--accent) !important; }
   .toolbar { overflow-x: auto; scrollbar-width: none; }
   .toolbar button { flex: 0 0 auto; }
 }
+/* Find and replace in the chapter: under the toolbar, staying in view while matches scroll past. */
+.find-bar { display: grid; gap: .4rem; padding: .5rem .6rem .45rem; border-bottom: 1px solid var(--line); background: var(--bg); }
+.find-bar[hidden] { display: none; }
+.find-row { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
+.find-row[hidden] { display: none; }
+.find-row:first-child { flex-wrap: nowrap; }
+.find-row input[type=text] { flex: 1 1 10rem; min-width: 0; min-height: 40px; padding: .35rem .7rem; }
+.find-field { position: relative; flex: 1 1 6rem; min-width: 0; display: flex; }
+.find-field input.find-input { flex: 1 1 auto; padding-right: 6.25rem; }
+.find-field .find-count { position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.find-row button.tool { min-height: 40px; min-width: 40px; padding: .3rem .5rem; background: transparent; color: var(--ink); border-color: transparent; border-radius: 8px; font-size: .88rem; font-weight: 500; gap: .35rem; }
+.find-row button.tool:hover { background: var(--line); filter: none; }
+.find-row button.tool[aria-expanded=true] { background: var(--soft); color: var(--accent); }
+.find-row button.tool svg { width: 18px; height: 18px; }
+.find-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.find-count.none { color: var(--err); }
+.small-button { min-height: 40px; padding: .3rem .85rem; font-size: .88rem; }
+.find-options { gap: .25rem 1rem; padding: 0 .15rem; }
+.find-options a { margin-left: auto; font-weight: 600; text-decoration: none; }
+.find-options a:hover { text-decoration: underline; }
+@container (max-width: 520px) {
+  .replace-row input[type=text] { flex-basis: 100%; }
+  .replace-row button { flex: 1 1 0; }
+  .find-field input.find-input { padding-right: 5rem; }
+}
+
+/* Find and replace across the whole novel */
+.page-lead { margin: -.5rem 0 1rem; max-width: 46rem; }
+.find-fields > * { flex-basis: 16rem; }
+.find-form label { margin-top: 0; }
+.find-form-foot { align-items: center; margin-top: .25rem; }
+.find-form-foot .check { flex: 0 0 auto; }
+.find-form-foot .grow { flex: 1 1 0; }
+.find-summary { margin: .5rem 0 0; }
+.undo-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.find-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.find-group-head > a { display: flex; flex-direction: column; flex: 1 1 14rem; min-width: 0; text-decoration: none; color: var(--ink); }
+.find-group-head > a strong { font-family: var(--read); font-size: 1.05rem; }
+.find-group-head > a:hover strong { text-decoration: underline; }
+.find-group-head .meta { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.find-list { list-style: none; margin: 0; padding: 0; }
+.find-list li { display: flex; align-items: center; gap: .25rem .75rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.find-list li:last-child { border-bottom: 0; }
+.find-context { flex: 1 1 auto; min-width: 0; display: flex; gap: .2rem .75rem; align-items: baseline; padding: .4rem .5rem; margin-left: -.5rem; border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; }
+.find-context:hover { background: var(--bg); }
+.find-context .line-no { flex: 0 0 4.5rem; }
+.find-text { font-family: var(--read); font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; }
+.find-text mark, .find-results mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 .1em; }
+.find-group .more { margin: .5rem 0 0; }
+.plain-list { margin: .5rem 0; padding-left: 1.1rem; }
+.plain-list li { margin: .2rem 0; }
+.actions-row .push-end { margin-left: auto; }
+.actions-row a.button svg { width: 18px; height: 18px; }
+@media (max-width: 639px) {
+  .find-context { flex-direction: column; gap: 0; }
+  .find-context .line-no { flex: none; }
+  .actions-row .push-end { margin-left: 0; }
+}
+
 /* The writing box: the text and, behind it, a transparent copy that makes the box grow with the text
    and shows search matches and the caret's place. Both must lay out text identically. */
 .story-box { display: grid; }

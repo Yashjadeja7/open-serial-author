@@ -119,4 +119,16 @@ test('web version: the same requests work against the browser’s workspace', as
   assert.equal(ws.mode, 'browser');
   assert.equal(ws.novels[0].title, 'Paper Boats');
   assert.ok(store.changed.size > 0, 'changes are waiting to be saved to the browser’s database');
+
+  // find and replace across the novel, and undo, kept in the browser's database
+  await call('PUT', `novels/${novel.slug}/texts/${e.id}`, { text: 'Jon met jon. JON!' });
+  assert.equal((await call('POST', `novels/${novel.slug}/find`, { query: 'jon' })).total, 3);
+  const r = await call('POST', `novels/${novel.slug}/replace`, { query: 'jon', replacement: 'ann' });
+  assert.equal(r.count, 3);
+  assert.equal((await call('GET', `novels/${novel.slug}/texts/${e.id}`)).text, 'Ann met ann. ANN!\n');
+  assert.ok(store.changed.has(`data/${novel.slug}/last-replace`));
+  assert.deepEqual([...(await call('POST', `novels/${novel.slug}/replace/undo`, {})).restored], [e.id]); // (an array from the sandbox)
+  assert.equal((await call('GET', `novels/${novel.slug}/texts/${e.id}`)).text, 'Jon met jon. JON!\n');
+  assert.equal(store.getData(novel.slug, 'last-replace'), null);
+  assert.throws(() => store.saveData(novel.slug, '../x', 1), /Bad record name/);
 });

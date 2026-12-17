@@ -1,7 +1,8 @@
 'use strict';
 // The chapter editor: write on the left, see it as readers will on the right, settings below.
-// Also: keyboard shortcuts, focus mode (with typewriter scrolling), words this session, a word target,
-// and Tidy punctuation. Uses the helpers in app.js and the shared editing code in lib/editing.js.
+// Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
+// session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
+// lib/editing.js. (Find and replace across the whole novel is in find.js.)
 /* global md, Editing, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText,
    markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
@@ -142,7 +143,7 @@ async function viewEntry(slug, id) {
 
   area.addEventListener('input', () => {
     textDirty = true; markDirty();
-    drawMirror();
+    if (!findBar.hidden) runFind(area.selectionEnd, false); else drawMirror();
     followCaret();
     clearTimeout(area._t); area._t = setTimeout(refresh, 150);
   });
@@ -218,6 +219,100 @@ async function viewEntry(slug, id) {
     ], { wide: true });
   };
 
+  // ---- find and replace in this chapter (Ctrl+F). Matches are marked in the copy behind the text, so
+  // the writing box keeps its own selection and Undo; replacing types into it, so Ctrl+Z undoes it. ----
+  const findOpts = { matchCase: pref('findCase', false), wholeWord: pref('findWord', false) };
+  let found = [];
+  let current = -1;
+  const findInput = h('input', { type: 'text', class: 'find-input', placeholder: 'Find in this chapter', 'aria-label': 'Find in this chapter', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' });
+  const replaceInput = h('input', { type: 'text', placeholder: 'Replace with', 'aria-label': 'Replace with', autocomplete: 'off', spellcheck: 'false' });
+  const findCount = h('span', { class: 'find-count small', 'aria-live': 'polite' });
+  const findOption = (key, prefKey, label) => h('label', { class: 'inline small' }, h('input', { type: 'checkbox', checked: findOpts[key], onchange: (ev) => { findOpts[key] = ev.target.checked; setPref(prefKey, ev.target.checked); runFind(found[current] ? found[current].start : area.selectionStart); } }), label);
+  const iconButton = (name, label, onclick) => h('button', { type: 'button', class: 'tool', 'aria-label': label, title: label, onclick }, icon(name));
+  const replaceRow = h('div', { class: 'find-row replace-row', hidden: true }, replaceInput,
+    h('button', { type: 'button', class: 'plain shrink small-button', onclick: () => replaceCurrent() }, 'Replace'),
+    h('button', { type: 'button', class: 'plain shrink small-button', onclick: () => replaceEverything() }, 'Replace all'));
+  const replaceToggle = h('button', { type: 'button', class: 'tool', 'aria-expanded': 'false', title: 'Show replace', onclick: () => { showReplace(replaceRow.hidden); (replaceRow.hidden ? findInput : replaceInput).focus(); } }, icon('replace'), h('span', { class: 'tool-label' }, 'Replace'));
+  const findBar = h('div', { class: 'find-bar', role: 'search', 'aria-label': 'Find and replace in this chapter', hidden: true },
+    h('div', { class: 'find-row' }, h('div', { class: 'find-field' }, findInput, findCount),
+      iconButton('up', 'Previous match (Shift+Enter)', () => step(-1)),
+      iconButton('down', 'Next match (Enter)', () => step(1)),
+      replaceToggle,
+      iconButton('close', 'Close (Esc)', () => closeFind())),
+    replaceRow,
+    h('div', { class: 'find-row find-options' },
+      findOption('matchCase', 'findCase', 'Match case'),
+      findOption('wholeWord', 'findWord', 'Whole word'),
+      h('a', { class: 'small', href: `#/novel/${slug}/find`, onclick: () => { try { sessionStorage.setItem('osa.find', JSON.stringify({ query: findInput.value, replacement: replaceInput.value, ...findOpts })); } catch {} } }, 'In the whole novel →')));
+  const showReplace = (on) => { replaceRow.hidden = !on; replaceToggle.setAttribute('aria-expanded', String(on)); };
+  const showMatches = (scroll = true) => {
+    marks.length = 0;
+    found.forEach((m, i) => marks.push({ ...m, current: i === current }));
+    drawMirror();
+    const q = findInput.value;
+    findCount.textContent = !q ? '' : !found.length ? 'No matches' : `${current + 1} of ${found.length.toLocaleString()}${found.length >= 5000 ? '+' : ''}`;
+    findCount.classList.toggle('none', Boolean(q) && !found.length);
+    const el = scroll && mirror.querySelector('mark.current');
+    if (el) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  // Find again; the current match becomes the first one at or after `near`.
+  function runFind(near = 0, scroll = true) {
+    found = Editing.findAll(area.value, findInput.value, findOpts);
+    current = found.length ? Math.max(0, found.findIndex((m) => m.start >= near)) : -1;
+    showMatches(scroll);
+  }
+  function step(dir) {
+    if (!found.length) return;
+    current = (current + dir + found.length) % found.length;
+    showMatches();
+  }
+  function openFind(withReplace = false) {
+    const picked = area.value.slice(area.selectionStart, area.selectionEnd);
+    if (picked && picked.length < 100 && !picked.includes('\n')) findInput.value = picked;
+    findBar.hidden = false;
+    if (withReplace) showReplace(true);
+    findInput.focus();
+    findInput.select();
+    runFind(area.selectionStart);
+  }
+  function closeFind() {
+    const m = found[current];
+    findBar.hidden = true;
+    found = []; current = -1;
+    marks.length = 0;
+    drawMirror();
+    area.focus();
+    if (m) area.setSelectionRange(m.start, m.end);
+  }
+  function replaceCurrent() {
+    const m = found[current];
+    if (!m) return findInput.focus();
+    const v = area.value;
+    const out = Editing.replaceOne(v, m.start, findInput.value, replaceInput.value, findOpts);
+    if (out === null) return runFind(m.start);
+    typeInto(area, m.start, m.end, out.slice(m.start, out.length - (v.length - m.end))); // runs the search again
+    replaceInput.focus();
+    showMatches();
+  }
+  function replaceEverything() {
+    const v = area.value;
+    if (!found.length) return toast(findInput.value ? 'Nothing matches, so nothing was replaced.' : 'Type what to find first.');
+    const r = Editing.replaceAll(v, findInput.value, replaceInput.value, findOpts);
+    // Only the stretch from the first match to the last changes, as one step for Undo.
+    const a = found[0].start;
+    const b = found[found.length - 1].end;
+    typeInto(area, a, b, r.text.slice(a, r.text.length - (v.length - b)));
+    replaceInput.focus();
+    toast(`Replaced ${plural(r.count, 'match', 'matches')}. ${keyName('Z')} in the text puts them back.`);
+  }
+  findInput.addEventListener('input', () => runFind(area.selectionStart));
+  const findKeys = (ev, onEnter) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); onEnter(ev); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFind(); }
+  };
+  findInput.addEventListener('keydown', (ev) => findKeys(ev, () => step(ev.shiftKey ? -1 : 1)));
+  replaceInput.addEventListener('keydown', (ev) => findKeys(ev, () => (ev.ctrlKey || ev.metaKey ? replaceEverything() : replaceCurrent())));
+
   // ---- focus mode: just the words, centred; Esc leaves ----
   // A toolbar button: an icon and a label (the label hides when the writing pane is narrow).
   const tool = (name, label, onclick, extra = {}) => h('button', { type: 'button', class: 'tool', 'aria-label': label, title: extra.title || label, onclick, ...extra }, icon(name), h('span', { class: 'tool-label' }, label));
@@ -247,6 +342,7 @@ async function viewEntry(slug, id) {
       tool('letter', 'Letter or message', prefixLines('> '), { title: 'A set-apart block: letters, signs, messages, status windows' }),
       isNotice ? null : tool('picture', 'Picture', () => { picBox.hidden = false; picFile.focus(); })),
     h('div', { class: 'tool-group' },
+      tool('find', 'Find', () => (findBar.hidden ? openFind() : closeFind()), { title: `Find and replace (${keyName('F')})` }),
       tool('tidy', 'Tidy', tidyNow, { title: 'Tidy punctuation: curly quotes, em dashes and ellipses' }),
       typewriterButton,
       focusButton));
@@ -258,7 +354,14 @@ async function viewEntry(slug, id) {
     if (marker) { ev.preventDefault(); style(marker)(); }
   });
   onPage(document, 'keydown', (ev) => {
-    if (ev.key === 'Escape' && document.body.classList.contains('focus-mode') && !document.querySelector('dialog[open]')) { ev.preventDefault(); setFocus(false); }
+    if (document.querySelector('dialog[open]')) return;
+    if (ev.key === 'Escape' && !findBar.hidden) { ev.preventDefault(); closeFind(); return; }
+    if (ev.key === 'Escape' && document.body.classList.contains('focus-mode')) { ev.preventDefault(); setFocus(false); return; }
+    const mod = ev.ctrlKey || ev.metaKey;
+    // Ctrl+F: find. Ctrl+H (⌘⌥F on a Mac): find and replace. Ctrl+G / Shift+Ctrl+G: next / previous.
+    if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyF') { ev.preventDefault(); openFind(); }
+    else if ((mod && ev.altKey && ev.code === 'KeyF') || (!IS_MAC && ev.ctrlKey && !ev.altKey && ev.code === 'KeyH')) { ev.preventDefault(); openFind(true); }
+    else if (mod && !ev.altKey && ev.code === 'KeyG' && !findBar.hidden) { ev.preventDefault(); step(ev.shiftKey ? -1 : 1); }
   });
 
   // ---- when can readers read it? ----
@@ -343,10 +446,10 @@ async function viewEntry(slug, id) {
   };
   fill(page,
     h('section', { class: 'write-area', 'aria-label': 'Write' },
-      h('div', { class: 'paper' }, toolbar,
+      h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
         h('div', { class: 'story-box' }, mirror, area)),
       h('p', { class: 'hint hide-in-focus' }, 'Leave a blank line between paragraphs. No need to repeat the title at the top. ',
-        h('span', { class: 'keys' }, `${keyName('B')} bold · ${keyName('I')} italic · ${keyName('U')} underline · ${keyName('S')} save now`)),
+        h('span', { class: 'keys' }, `${keyName('B')} bold · ${keyName('I')} italic · ${keyName('U')} underline · ${keyName('F')} find · ${keyName('S')} save now`)),
       picBox),
     h('section', { class: 'preview-area', 'aria-label': 'Preview' },
       h('div', { class: 'paper' }, h('div', { class: 'preview-head' }, h('span', { class: 'small muted' }, 'How readers will see it'), readTime), preview)),
@@ -369,4 +472,18 @@ async function viewEntry(slug, id) {
   drawMirror();
   refresh();
   if (!t.text && /^(Chapter \d+|News|Side story)$/.test(e.title)) { titleBox.focus(); titleBox.select(); }
+  // Arriving from the novel's find page: show that match.
+  let jump = null;
+  try { jump = JSON.parse(sessionStorage.getItem('osa.jump')); sessionStorage.removeItem('osa.jump'); } catch {}
+  if (jump && jump.id === id && jump.query) {
+    findInput.value = jump.query;
+    replaceInput.value = jump.replacement || '';
+    findOpts.matchCase = Boolean(jump.matchCase);
+    findOpts.wholeWord = Boolean(jump.wholeWord);
+    for (const [i, box] of [...findBar.querySelectorAll('.find-options input')].entries()) box.checked = i === 0 ? findOpts.matchCase : findOpts.wholeWord;
+    findBar.hidden = false;
+    if (jump.replacement) showReplace(true);
+    runFind(Number(jump.start) || 0);
+    findInput.focus({ preventScroll: true });
+  }
 }

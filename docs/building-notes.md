@@ -89,6 +89,8 @@ Authors spend far more time writing than publishing, so the editor got the same 
 - **Change text the way typing does.** Buttons, Tidy punctuation and Replace use the browser's "insert text" command, so Ctrl+Z undoes them like anything the author typed.
 - **Tidy punctuation must respect the format.** Curly quotes and dashes are easy; not breaking Serial Markdown is the work: scene breaks (`---` is one), picture file names, `\` escapes, web addresses, and quotes next to `*` markers (in `*"Hi"*` the quote opens). We check it on every example chapter: the parsed structure is identical before and after.
 - **Keep the preview honest and the shortcuts familiar**: Ctrl+B/I/U toggle on and off, an empty selection styles the word under the caret, and styles are applied paragraph by paragraph because they can't cross a blank line.
+- **Find and replace for writers, not programmers.** No patterns: what you type is what is found. Straight and curly quotes find each other (authors mix them), and replacing follows each match's capitals, so "wren" → "robin" turns "Wren" into "Robin" at the start of a sentence.
+- **Undo across a whole novel needs a safety check.** "Replace all" across chapters can't use the browser's Undo, so the desk keeps each changed chapter's old text and a fingerprint of its new text. Undo puts back only chapters whose text still matches the fingerprint; a chapter edited since is left alone, so Undo never throws away new writing.
 
 ## Running the same app in a browser only
 

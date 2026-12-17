@@ -66,6 +66,8 @@ The classics are public domain. They hold the full text of their first chapters 
 The chapter editor is made for long writing sessions:
 
 - **Keyboard shortcuts**: Ctrl+B, Ctrl+I and Ctrl+U (⌘ on a Mac) for bold, italic and underline (press again to remove), Ctrl+S to save at once.
+- **Find and replace** (Ctrl+F; Ctrl+H or ⌘⌥F to replace): every match is marked in the text, with *Match case* and *Whole word*. Straight and curly quotes find each other, and replacing keeps capitals ("wren" → "robin" makes "Wren" into "Robin"). Ctrl+Z undoes it.
+- **Find and replace in the whole novel** (on the novel's page): every chapter, side story and news item, drafts included, with the words around each match. Replace one, one chapter's, or all of them, and undo the last *replace all*, even after leaving the page. A chapter you changed since is never overwritten by Undo.
 - **Focus mode**: hides everything but the words, in one calm column. Turn on **Typewriter** there to keep the line you are writing in the middle of the screen. Esc leaves.
 - **Words this session** ("+412 this session") and an optional **word target** for each chapter, with a progress bar. A new chapter keeps the target of the one before.
 - **Tidy punctuation**: curly quotes, em dashes from `--` and ellipses from `...`. It shows every change first, never touches scene breaks, pictures, web addresses or anything after a `\`, and Ctrl+Z puts it back.
@@ -173,13 +175,13 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/web-headers.js` | The web version's security headers, written once for every host |
 | `lib/check.js` | Runs the standard's validator on those files and puts problems into plain words |
 | `lib/publish.js` | Check, then write the export folder and remember what was released |
-| `lib/store.js` | Reads and writes the workspace |
+| `lib/store.js` | Reads and writes the workspace, including the desk's own records (`desk/` folders: undo for *replace all*), which are never published |
 | `lib/keys.js` | Makes, stores and restores the secret seal, always outside the workspace |
 | `lib/images.js` | Removes hidden details (camera, dates, GPS location, file paths) from pictures, without re-compressing them |
 | `lib/zip.js`, `lib/bundle.js` | The download copy (ZIP), checking it like a reader app, and its magnet link |
 | `lib/vendor/` | Reference code copied unchanged from the standard's repo |
 | `lib/browser/` | The web version: small stand-ins for Node's built-ins (`shims.js`), storage and seal in the browser (`env.js`), start-up (`boot.js`) |
-| `public/` | The app you see: `app.js` (helpers, menus, novels, profile, publishing), `editor.js` (the chapter editor) |
+| `public/` | The app you see: `app.js` (helpers, menus, novels, profile, publishing), `editor.js` (the chapter editor), `find.js` (find and replace in the whole novel) |
 | `bin/export.js` | Publish from the command line (`npm run publish-due`) |
 | `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`), and serve it with the right headers (locally or in Docker) |
 | `vercel.json`, `netlify.toml`, `Dockerfile`, `.github/workflows/pages.yml` | Hosting the web version (see [Host it anywhere](#host-it-anywhere)) |
@@ -192,7 +194,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-62 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace. And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
+68 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing). And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
 
 ## Testing with a reader app
 

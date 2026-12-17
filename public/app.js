@@ -35,6 +35,10 @@ const ICONS = {
   history: 'M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4.5h4.5M12 7.5V12l3 2',
   focus: 'M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3',
   typewriter: 'M4 7h16M4 12h16M4 17h10',
+  replace: 'M4 7h11l-3-3M15 7l-3 3M20 17H9l3 3M9 17l3-3',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  close: 'M6 6l12 12M18 6L6 18',
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -390,6 +394,7 @@ async function route() {
     if (parts[0] === 'profile') return viewProfile();
     if (parts[0] === 'publish') return viewPublish();
     if (parts[0] === 'novel' && parts[2] === 'entry') return await viewEntry(parts[1], parts[3]);
+    if (parts[0] === 'novel' && parts[2] === 'find') return await viewFind(parts[1]);
     if (parts[0] === 'novel') return await viewNovel(parts[1], parts[2] || 'chapters');
     return viewHome();
   } catch (e) {
@@ -621,7 +626,8 @@ function novelChapters(proj, data, slug) {
     h('div', { class: 'actions-row' },
       h('button', { onclick: add('chapter') }, '+ New chapter'),
       h('button', { class: 'plain', onclick: add('extra') }, '+ Side story'),
-      h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers')),
+      h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers'),
+      h('a', { class: 'button plain push-end', href: `#/novel/${slug}/find` }, icon('find'), 'Find and replace')),
     story.length
       ? h('section', { class: 'panel' }, h('h2', {}, 'Story'), h('ul', { class: 'entries' }, story.map(row)))
       : emptyState('✍️', 'No chapters yet', 'Start your first chapter. It stays a private draft until you choose to publish it.', h('button', { onclick: add('chapter') }, 'Write chapter 1')),

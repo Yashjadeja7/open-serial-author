@@ -22,41 +22,44 @@ function niceStep(max, parts = 3) {
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
 }
 
-// Columns of words per day, the goal as a dashed reference line, a tooltip on hover and on keyboard
-// focus (arrow keys move between days), and the same numbers as a table.
-function dayChart(days, goal) {
+// Columns of a number per day (oldest first: [{ day, value }]), an optional goal as a dashed reference
+// line, a tooltip on hover and on keyboard focus (arrow keys move between days), and the same numbers as
+// a table. opts: caption, column (the table's heading), full(n) and axis(n) to write a value, goal.
+function dayChart(days, opts = {}) {
+  const { goal = null, caption = 'Words written each day, last 30 days', column = 'Words' } = opts;
+  const full = opts.full || ((n) => plural(n, 'word'));
+  const axis = opts.axis || compact;
   const tip = h('div', { class: 'chart-tip', hidden: true, 'aria-hidden': 'true' });
   const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
   const holder = h('div', { class: 'chart-plot' });
-  const caption = 'Words written each day, last 30 days';
   const figure = h('figure', { class: 'chart' },
     h('figcaption', { class: 'small muted' }, caption),
     holder, tip, live,
     h('details', { class: 'table-view' }, h('summary', { class: 'small' }, 'Show as a table'),
       h('table', {},
-        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, 'Words'))),
-        h('tbody', {}, [...days].reverse().map((d) => h('tr', {}, h('td', {}, longDay(d.day)), h('td', {}, d.words.toLocaleString())))))));
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, column))),
+        h('tbody', {}, [...days].reverse().map((d) => h('tr', {}, h('td', {}, longDay(d.day)), h('td', {}, opts.full ? full(d.value) : d.value.toLocaleString())))))));
   let active = -1;
   let bars = [];
   let geo = null;
 
   const describe = (d) => {
-    const w = plural(d.words, 'word');
+    const w = full(d.value);
     if (!goal) return w;
-    return d.words >= goal ? `${w}, goal met` : `${w}, ${(goal - d.words).toLocaleString()} short of the goal`;
+    return d.value >= goal ? `${w}, goal met` : `${w}, ${(goal - d.value).toLocaleString()} short of the goal`;
   };
   function show(i) {
     active = i;
     bars.forEach((b, k) => b.classList.toggle('active', k === i));
     if (i < 0 || !geo) { tip.hidden = true; return; }
     const d = days[i];
-    fill(tip, h('strong', {}, plural(d.words, 'word')), h('span', {}, longDay(d.day)),
-      goal ? h('span', {}, d.words >= goal ? '✓ Goal met' : `${(goal - d.words).toLocaleString()} short of ${goal.toLocaleString()}`) : null);
+    fill(tip, h('strong', {}, full(d.value)), h('span', {}, longDay(d.day)),
+      goal ? h('span', {}, d.value >= goal ? '✓ Goal met' : `${(goal - d.value).toLocaleString()} short of ${goal.toLocaleString()}`) : null);
     tip.hidden = false;
     const x = geo.x(i) + geo.barW / 2;
     const half = tip.offsetWidth / 2;
     tip.style.left = `${Math.min(Math.max(x, half + 2), geo.W - half - 2)}px`;
-    tip.style.top = `${geo.y(d.words) + holder.offsetTop - 8}px`;
+    tip.style.top = `${geo.y(d.value) + holder.offsetTop - 8}px`;
   }
 
   function draw() {
@@ -68,7 +71,7 @@ function dayChart(days, goal) {
     const plotH = 150;
     const H = top + plotH + 26;
     const n = days.length;
-    const most = Math.max(...days.map((d) => d.words), goal ? goal * 1.15 : 0, 100);
+    const most = Math.max(...days.map((d) => d.value), goal ? goal * 1.15 : 0, opts.least || 100);
     const step = niceStep(most);
     const yMax = Math.ceil(most / step) * step;
     const slot = (W - left - right) / n;
@@ -81,15 +84,15 @@ function dayChart(days, goal) {
     const grid = [];
     for (let v = 0; v <= yMax; v += step) {
       grid.push(svg('line', { x1: left, x2: W - right, y1: y(v), y2: y(v), class: v === 0 ? 'baseline' : 'gridline' }));
-      grid.push(svg('text', { x: left - 8, y: y(v), class: 'tick', 'text-anchor': 'end', 'dominant-baseline': 'middle' }, compact(v)));
+      grid.push(svg('text', { x: left - 8, y: y(v), class: 'tick', 'text-anchor': 'end', 'dominant-baseline': 'middle' }, axis(v)));
     }
     bars = days.map((d, i) => {
-      const h0 = base - y(d.words);
-      if (d.words <= 0) return svg('g', {});
+      const h0 = base - y(d.value);
+      if (d.value <= 0) return svg('g', {});
       const r = Math.min(4, barW / 2, h0);
       const x0 = x(i);
       const x1 = x0 + barW;
-      const t = y(d.words);
+      const t = y(d.value);
       return svg('path', { class: 'bar', d: `M${x0},${base}V${t + r}Q${x0},${t} ${x0 + r},${t}H${x1 - r}Q${x1},${t} ${x1},${t + r}V${base}Z` });
     });
     const labels = days.map((d, i) => {
@@ -182,7 +185,7 @@ function writingPanel() {
           h('strong', { class: 'tile-value' }, s.total.toLocaleString()),
           h('span', { class: 'tile-note' }, `words, on ${plural(s.activeDays, 'day')}`))),
       s.total
-        ? dayChart(s.days, s.goal)
+        ? dayChart(s.days.map((d) => ({ day: d.day, value: d.words })), { goal: s.goal })
         : h('p', { class: 'muted small' }, s.everWritten ? 'No words in the last 30 days yet.' : 'Write in any chapter and your words each day show up here.'),
       h('details', { class: 'how-counted' }, h('summary', { class: 'small' }, 'How words are counted'),
         h('p', { class: 'small muted' }, 'Each day counts how much every chapter you worked on grew since you first saved it that day. Cutting words never takes away from what you wrote, and replacing, tidying or restoring a version doesn’t count as writing. Days follow this device’s clock. Your record stays with your work and is never published.')));

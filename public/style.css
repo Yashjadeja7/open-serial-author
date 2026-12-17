@@ -332,6 +332,26 @@ svg.day-chart { display: block; width: 100%; height: 194px; overflow: visible; f
 .host-files { border-left: 4px solid var(--warn); }
 .host-files .plain-list { list-style: none; padding: 0; }
 
+/* Readers & money: the dashboard */
+.money-stats .tile-value { font-size: 1.35rem; }
+.sale-list, .comment-list, .link-list { list-style: none; margin: 0; padding: 0; }
+.sale-list li, .link-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.sale-list li > div:first-child, .link-list li > div:first-child { flex: 1 1 14rem; min-width: 0; }
+.sale-amount { margin-left: auto; display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
+.comment-list .comment { padding: .8rem 0 .6rem; border-top: 1px solid var(--line); }
+.comment-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; }
+.comment-text { margin: .35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment.is-hidden .comment-text { color: var(--muted); }
+.comment.is-reported, .link-list li.is-reported { box-shadow: inset 3px 0 0 var(--err); padding-left: .75rem; }
+.comment-actions { display: flex; flex-wrap: wrap; gap: 0 .25rem; margin-left: -.45rem; }
+.link-button.danger-text { color: var(--err); }
+.reply-box { display: grid; gap: .5rem; margin-top: .5rem; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem 1rem; margin: .75rem 0 1rem; }
+.numbers div { display: grid; gap: .1rem; }
+.numbers dt { font-size: .82rem; color: var(--muted); }
+.numbers dd { margin: 0; font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .money-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* History: earlier versions of a chapter */
 .history { display: grid; grid-template-columns: minmax(13rem, 17rem) 1fr; gap: 1.25rem; min-height: 50vh; }
 .history-list { list-style: none; margin: 0; padding: 0 .25rem 0 0; overflow-y: auto; max-height: 62vh; border-right: 1px solid var(--line); }

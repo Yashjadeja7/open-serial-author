@@ -135,6 +135,8 @@ The web version is a folder of plain files, and we wanted one build that works o
 - **`connect` goes in even for a free novel** once there is a host: readers sign in through it to comment, and the validator warns about a comments API without it.
 - **Locked text needs its own folder, outside the one to upload.** The host reads `texts/<id>.md` and `images/…` per novel folder from a private folder; the desk writes exactly that to `workspace/private/` (refusing a folder inside the export, or holding it), cleans the pictures with the same code as public ones, and empties the folder when the host is removed so a chapter that became free isn't kept there. Before this, the host read the workspace's own `files/`, whose pictures still had their hidden details.
 - **A locked chapter with no text is an error once there's a host**, since readers would pay for nothing.
+- **The dashboard reads the host's own author API**, through the desk's engine in both versions: Node's `fetch` on a computer (so the key stays in the server process, next to the seal), the page's `fetch` in the web version (so its Content Security Policy now allows https addresses and local test hosts, and the host's API answers CORS). Money is summed per currency and never added across currencies; the main one is the currency with the most sales. Days are the author's own: the page sends its day and time-zone offset.
+- **Moves are checked before anything is sent**: a comment id must look like `c_…`, a reader `rd_…`, a link `ln_…`, so nothing typed or tampered with can reach another admin address (refunds are left to the host on purpose).
 
 ## What isn't built yet
 

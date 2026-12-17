@@ -94,6 +94,15 @@ The standard comes with a small reference host (`host/` in the [open-serial](htt
 
 Without a host address, publishing works exactly as before (the payment addresses you typed on the Selling tab, no comments, no private folder).
 
+Give the desk your host's **admin key** and the same tab becomes your dashboard, read from the host's author API (`/admin/api/*`):
+
+- **Money**: what you earned today, in the last 7 days and in the last 30 (after fees, with the fees shown), by your own calendar, and a chart of each day (with a table view); supporters by level; recent sales. Test-mode hosts are clearly marked.
+- **Comments**: every comment on the novel, with *Reported* and *Hidden* filters. Answer as the author, pin, hide, delete, or block a reader from commenting.
+- **Personal links**: each paying reader's private link, those used from many places at once first; stop one, and choose whether the reader may get a new one with Restore.
+- **Numbers for your story file**: views, downloads, supporters, unlocks, comments and likes as your host counts them. *Use these numbers* puts them in the story file (`reported`) the next time you publish.
+
+On a computer the key is kept next to your seal (`~/.open-serial-author/keys/host-keys.json`, readable only by you), never in the workspace. The web version keeps it in the browser's storage and says so plainly where it asks. Either way it is only ever sent to your host.
+
 ## The web version
 
 The [live web version](https://yashjadeja7.github.io/open-serial-author/) is the same app running entirely in your browser: the same screens, the same publishing engine, the same checks. The differences:
@@ -131,7 +140,7 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 
 **Where the work is kept.** Wherever it is hosted, the web version saves each writer's work in their own browser only. The host just serves the app's files; no chapter ever reaches it. That also means work doesn't follow you to another browser or device, and clearing the browser's data clears it. To keep your work in a folder you can back up, use the computer version (`npm start`), which only ever listens on your own computer and is not meant to be hosted.
 
-**One header policy.** The security headers are written once, in `lib/web-headers.js`: a strict Content Security Policy (scripts only from the app itself), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-cache`, so browsers always check for a newer copy. The page loads its scripts as `app.js?v=<version>`, so after an update no browser or host cache can mix old and new files. `vercel.json`, `_headers`, the `<meta>` tag and `bin/serve-web.js` all use the same list, and a test checks that they match.
+**One header policy.** The security headers are written once, in `lib/web-headers.js`: a strict Content Security Policy (scripts only from the app itself; requests only to the app and, for *Readers & money*, to https addresses and test hosts on your computer), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-cache`, so browsers always check for a newer copy. The page loads its scripts as `app.js?v=<version>`, so after an update no browser or host cache can mix old and new files. `vercel.json`, `_headers`, the `<meta>` tag and `bin/serve-web.js` all use the same list, and a test checks that they match.
 
 ## Where things are kept
 
@@ -140,6 +149,7 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 | Your work (chapters, settings) | `workspace/` in this folder | No |
 | Earlier versions of chapters (History), and undo for *replace all* | `desk/` folders inside `workspace/novels/` | No (never published) |
 | Your daily goal and words per day | `workspace/desk/journal.json` | No (never published) |
+| Your host's admin key (only if you add one) | `.open-serial-author/keys/host-keys.json` in your home folder (the web version: this browser) | **Never** |
 | Locked chapters for your own host (only with a host address) | `workspace/private/`, one folder per web address | **Only to your host**, as its private folder. Never with the public files |
 | The files to upload | `workspace/export/`, one folder per web address | **Yes**, only this |
 | Your secret seal | `.open-serial-author/keys/` in your home folder | **Never**. Keep the backup file safe |
@@ -192,6 +202,7 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/publish.js` | Check, then write the export folder and remember what was released |
 | `lib/store.js` | Reads and writes the workspace, including the desk's own records (`desk/` folders: History, undo for *replace all*), which are never published |
 | `lib/history.js` | History: when to keep a version of a chapter, and how many |
+| `lib/host-admin.js` | Readers & money: the author's API of your own host (sales, supporters, comments, links, reported numbers), and the author's moves there |
 | `lib/journal.js` | The writing journal: words written each day, the daily goal and streaks (the counting rule is at the top) |
 | `lib/keys.js` | Makes, stores and restores the secret seal, always outside the workspace |
 | `lib/images.js` | Removes hidden details (camera, dates, GPS location, file paths) from pictures, without re-compressing them |
@@ -211,7 +222,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-85 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing), and History (a version every five minutes of writing and before big changes, the newest kept, published versions marked, comparing word by word), and the writing journal (growth per chapter per day, cuts never negative, replacing and restoring not counted, streaks that survive an unfinished today, goals). And your own host: its addresses in the story file (also for a free novel in a sub-folder), locked chapters and their cleaned pictures only in the private folder (which may never sit inside the export, and is emptied when the host is removed), reported numbers, the same public and private files from the web version, and a story file the standard's validator accepts. And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
+90 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing), and History (a version every five minutes of writing and before big changes, the newest kept, published versions marked, comparing word by word), and the writing journal (growth per chapter per day, cuts never negative, replacing and restoring not counted, streaks that survive an unfinished today, goals). And your own host: its addresses in the story file (also for a free novel in a sub-folder), locked chapters and their cleaned pictures only in the private folder (which may never sit inside the export, and is emptied when the host is removed), reported numbers, the same public and private files from the web version, and a story file the standard's validator accepts. And Readers & money against a pretend host: the admin key kept by the platform and never sent back to the page, money counted by the author's own days and time zone, supporters by level, leak warnings first, answers and moderation sent to the right addresses (and ids that can't reach any other), *Use these numbers* ending up in the story file, and plain words for a wrong key, a host that can't be reached and a novel it doesn't have. And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
 
 ## Testing with a reader app
 

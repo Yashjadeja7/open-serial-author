@@ -81,6 +81,19 @@ Running the standard's own validator before writing anything was worth it: autho
 - **Design for each screen, not just "it fits".** A sidebar on computers, a fold-away menu on tablets, a bottom bar and Write/Preview tabs on phones. Touch targets of 44px, a book serif for the writing, and the system's light or dark setting.
 - **Empty states and success states matter.** "No chapters yet: write chapter 1" with a button beats an empty table; "Your files are ready" with numbers and a file list beats a path on disk.
 
+## A writing tool, not only a publishing tool
+
+Authors spend far more time writing than publishing, so the editor got the same care:
+
+- **A textarea can still feel like a modern editor.** We kept a plain `<textarea>` (spell check, undo, mobile keyboards and screen readers all just work) and put a transparent copy of the text behind it, laid out with exactly the same font and wrapping. The copy makes the box grow with the text (so the page scrolls, and the toolbar can stay at the top), shows search matches, and tells us where the caret is for typewriter scrolling.
+- **Change text the way typing does.** Buttons, Tidy punctuation and Replace use the browser's "insert text" command, so Ctrl+Z undoes them like anything the author typed.
+- **Tidy punctuation must respect the format.** Curly quotes and dashes are easy; not breaking Serial Markdown is the work: scene breaks (`---` is one), picture file names, `\` escapes, web addresses, and quotes next to `*` markers (in `*"Hi"*` the quote opens). We check it on every example chapter: the parsed structure is identical before and after.
+- **Keep the preview honest and the shortcuts familiar**: Ctrl+B/I/U toggle on and off, an empty selection styles the word under the caret, and styles are applied paragraph by paragraph because they can't cross a blank line.
+- **Find and replace for writers, not programmers.** No patterns: what you type is what is found. Straight and curly quotes find each other (authors mix them), and replacing follows each match's capitals, so "wren" → "robin" turns "Wren" into "Robin" at the start of a sentence.
+- **History that costs nothing while typing.** The app saves a second after each change, so keeping every save would be thousands of versions. Instead each save checks a small index (the newest version's time and fingerprint for every chapter) and keeps the text it is about to replace only if the last version is five minutes old, or if the save cuts a lot at once. Publishing, replace all, Tidy and Restore keep one first. The newest 40 per chapter stay, and automatic ones go before published ones. Comparing two versions is a longest-common-subsequence diff on paragraphs, then on words inside changed paragraphs, after setting aside what both share at the start and end; past a size limit it shows "all removed, all added" instead of freezing the page.
+- **Undo across a whole novel needs a safety check.** "Replace all" across chapters can't use the browser's Undo, so the desk keeps each changed chapter's old text and a fingerprint of its new text. Undo puts back only chapters whose text still matches the fingerprint; a chapter edited since is left alone, so Undo never throws away new writing.
+- **Counting words written, not words present.** A daily goal needs "words written today", and the desk only sees saves. Counting the change in total length gets cuts wrong (an editing day shows as negative) and counts pasted-in replacements. The journal remembers each chapter's length at its first save of the day and counts only growth since, never less than zero per chapter. Changes the author didn't type (replace all, its undo, Tidy, restoring a version) move that start by the same number of words, so they count as nothing. The day is the author's own calendar day, sent by the page, because a server's UTC day splits an evening's writing in two.
+
 ## Running the same app in a browser only
 
 A web version (for a live demo with no install) turned out to need surprisingly little new code, because of one decision: **every request the screens make goes through one handler** (`lib/api.js`), and the platform (where files live, how the seal is stored, how publishing writes) is passed in. The computer version passes in folders and Node's crypto; the web version passes in the browser's database and its built-in Ed25519.
@@ -94,9 +107,40 @@ Lessons:
 - **Same seal format everywhere.** The browser imports the same 32-byte seed the computer version and the spec's `seal.js` use, so a seal backed up in one can be restored in the other.
 - **Be honest on screen.** A permanent banner says the work is saved in this browser only, and points to the computer version for real publishing.
 
+## Hosting the web version anywhere
+
+The web version is a folder of plain files, and we wanted one build that works on every static host, at a domain's root or under a sub-folder, without rebuilding. What that took:
+
+- **Only relative addresses.** No `/app.js`, no `<base>`: the same folder works at `writing-desk.vercel.app/` and at `name.github.io/open-serial-author/`. A test checks every `src` and `href` in the built page.
+- **Settings read at start-up, not baked into the scripts.** The Serial Reader address is in `config.json`, which the build fills from `READER_APP_URL` and the app fetches when it starts. A host owner can edit that one file after uploading. The computer version reads the same variable.
+- **One header policy, written once.** `lib/web-headers.js` holds the headers; `vercel.json` carries a copy, the build writes `_headers` (Netlify, Cloudflare Pages) and a `<meta>` copy of the Content Security Policy (GitHub Pages can't send headers), and the small Node server used by Docker sends the same list. A test fails if any copy drifts.
+- **The policy has one surprise:** `style-src` allows inline styles, because the web version previews a novel's web page as a blob page with its own `<style>`, and a blob page inherits the app's policy. Scripts stay strictly `'self'`.
+- **Never mix old and new files.** File names don't change between versions, so every file is sent with `Cache-Control: no-cache` (cheap: unchanged files answer "not modified"), and the page loads `app.js?v=<fingerprint of the build>`, so a cached old script can never run with a new page.
+- **Don't add `Cross-Origin-Opener-Policy: same-origin`.** It is often recommended, but it cuts the link between this window and the reader window that the preview opens.
+
+## Handing a novel to a reader app without uploading it
+
+*Preview in Serial Reader* opens the reader app's `#/preview` page in a new window and hands it the novel's download copy (the same ZIP publishing makes, built fresh with the latest changes) with `postMessage`. The reader app says it is ready, the writing desk answers once with the ZIP (transferred, not copied), and the reader app says whether it opened it. Lessons:
+
+- **Check both the window and the origin** of every message, and send the ZIP only to the reader app's origin. A page that merely knows the protocol can't get a novel, and can't fake a reply.
+- **Open the window straight from the click**, before building anything; browsers block windows opened after a wait. Build the copy while the reader app loads, and close its window if building fails.
+- **Always end with words for the author:** opened, failed (with the reader's reason), blocked by the browser, or no answer within 20 seconds.
+- **Once the copy is sent, wait longer.** The reader app may first ask its reader something (a site it doesn't know yet, a copy without a seal), so after sending the desk waits up to 3 minutes, and if it still hears nothing it says the copy was sent and to check the reader's window, not that it failed.
+- **The preview copy is built even if download copies are switched off**, and, like the real one, it holds only released, free chapters: never drafts or early-access text.
+- The protocol is small enough to test without a browser: `lib/reader-link.js` takes the browser's parts (open a window, listen, start a timer) as arguments, and the tests pass in pretend ones.
+
+## Connecting to the author's own host
+
+- **The host runs the novel's own site, so the desk derives every address from the novel's address**, not from the address the author typed for the host. That keeps a local test copy (`http://127.0.0.1:7400/sites/<site>/`) usable without publishing test addresses, and the desk warns if the typed address is some other site.
+- **`connect` goes in even for a free novel** once there is a host: readers sign in through it to comment, and the validator warns about a comments API without it.
+- **Locked text needs its own folder, outside the one to upload.** The host reads `texts/<id>.md` and `images/…` per novel folder from a private folder; the desk writes exactly that to `workspace/private/` (refusing a folder inside the export, or holding it), cleans the pictures with the same code as public ones, and empties the folder when the host is removed so a chapter that became free isn't kept there. Before this, the host read the workspace's own `files/`, whose pictures still had their hidden details.
+- **A locked chapter with no text is an error once there's a host**, since readers would pay for nothing.
+- **The dashboard reads the host's own author API**, through the desk's engine in both versions: Node's `fetch` on a computer (so the key stays in the server process, next to the seal), the page's `fetch` in the web version (so its Content Security Policy now allows https addresses and local test hosts, and the host's API answers CORS). Money is summed per currency and never added across currencies; the main one is the currency with the most sales. Days are the author's own: the page sends its day and time-zone offset.
+- **Moves are checked before anything is sent**: a comment id must look like `c_…`, a reader `rd_…`, a link `ln_…`, so nothing typed or tampered with can reach another admin address (refunds are left to the host on purpose).
+
 ## What isn't built yet
 
-- Taking payments and giving buyers their private copies (needs a payment host).
+- A real payment service: the reference host takes test payments only.
 - Glossary, audio narration and voice notes, moods and music, and translations in the editor (the build passes translation links through if present in the project file).
 - Several pen names in one place: today each pen name needs its own workspace.
 - Changing to a new seal while keeping readers' trust (the standard's key-change steps).

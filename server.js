@@ -9,6 +9,7 @@
 //   AUTHOR_WORKSPACE   workspace folder (default ./workspace)
 //   AUTHOR_KEYS        secret key folder (default ~/.open-serial-author/keys, outside the workspace)
 //   OPEN_SERIAL_SPEC   the spec repo, for the full validator (default ../Web novel)
+//   READER_APP_URL     the Serial Reader app for "Preview in Serial Reader" (default: the public one)
 //   PORT               default 5180
 const http = require('http');
 const fs = require('fs');
@@ -20,12 +21,15 @@ const keys = require('./lib/keys');
 const { verifyBundle } = require('./lib/bundle');
 const { specRepo } = require('./lib/check');
 const { handle, HttpError, mergeProject, typeOf } = require('./lib/api');
+const { PAGE_LIBS, wrapForPage } = require('./lib/page-libs');
+const { readerAppUrl } = require('./lib/reader-link');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 5180);
 const store = new Store(process.env.AUTHOR_WORKSPACE || path.join(ROOT, 'workspace'));
 const KEYS_DIR = keys.defaultKeysDir();
 const EXPORT_DIR = path.join(store.dir, 'export');
+const PRIVATE_DIR = path.join(store.dir, 'private'); // locked chapters for the author's host (never uploaded)
 const MAX_BODY = 8 * 1024 * 1024;
 
 // Find a file under a folder without ever leaving it.
@@ -55,9 +59,13 @@ function listExamples() {
 const env = {
   mode: 'local',
   store,
+  readerAppUrl: readerAppUrl(process.env.READER_APP_URL),
   exportDir: EXPORT_DIR,
+  privateDir: PRIVATE_DIR,
   specRepo: specRepo(),
   exported: () => fs.existsSync(path.join(EXPORT_DIR, MARKER)),
+  fetch: (...a) => fetch(...a), // to the author's own host only
+  hostKeys: keys.hostKeys(KEYS_DIR),
   examples: listExamples,
   loadExample(name) {
     const [, dir] = exampleDirs().find(([n]) => n === name);
@@ -76,16 +84,17 @@ const env = {
     backupSeed: (publicKey) => keys.backupText(KEYS_DIR, publicKey),
     import: (seed) => keys.importKey(KEYS_DIR, seed, store.dir),
   },
-  prepare: (now) => prepare(store, { now, keysDir: KEYS_DIR }),
-  publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR }),
+  prepare: (now, workspace) => prepare(store, { now, keysDir: KEYS_DIR, workspace }),
+  publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR, privateDir: PRIVATE_DIR }),
   exportFile: (rel) => readIf(within(EXPORT_DIR, rel)),
   verifyBundle,
-  openExport() {
-    // Show the export folder in the computer's file manager.
-    if (!fs.existsSync(EXPORT_DIR)) throw new HttpError(404, 'Publish first: there are no files yet.');
+  // Show the export folder (or the locked chapters' folder) in the computer's file manager.
+  openExport(which) {
+    const dir = which === 'private' ? PRIVATE_DIR : EXPORT_DIR;
+    if (!fs.existsSync(dir)) throw new HttpError(404, 'Publish first: there are no files yet.');
     const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-    spawn(cmd, [EXPORT_DIR], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-    return { ok: true, dir: EXPORT_DIR };
+    spawn(cmd, [dir], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return { ok: true, dir };
   },
 };
 
@@ -102,12 +111,6 @@ function sendFile(res, file, extraHeaders = {}) {
   if (!bytes) throw new HttpError(404, 'Not found');
   sendBytes(res, bytes, typeOf(file), extraHeaders);
 }
-// Wrap a CommonJS file so the browser can load it with a <script> tag as window[name].
-function sendWrapped(res, file, name) {
-  const src = fs.readFileSync(file, 'utf8');
-  sendBytes(res, `(function(){var module={exports:{}};var exports=module.exports;\n${src}\nwindow.${name}=module.exports;})();\n`, 'text/javascript; charset=utf-8');
-}
-
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -140,7 +143,8 @@ const server = http.createServer(async (req, res) => {
       }
       const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : null;
       const r = await handle(env, { method: req.method, parts: parts.slice(1), body });
-      return r.file ? sendBytes(res, r.file.bytes, r.file.type) : sendJson(res, r.status, r.json);
+      if (r.file) return sendBytes(res, r.file.bytes, r.file.type, r.file.name ? { 'Content-Disposition': `attachment; filename="${r.file.name.replace(/[^\w.-]/g, '_')}"` } : {});
+      return sendJson(res, r.status, r.json);
     }
     if (parts[0] === 'sites') {
       // A pretend static host: the exported files, with the headers the spec asks for (core 13.1).
@@ -149,9 +153,8 @@ const server = http.createServer(async (req, res) => {
       if (!file || parts.slice(1).some((x) => x.startsWith('.'))) throw new HttpError(404, 'Not found');
       return sendFile(res, file, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, Last-Modified, Retry-After' });
     }
-    if (pathname === '/lib/serial-markdown.js') return sendWrapped(res, path.join(ROOT, 'lib', 'vendor', 'serial-markdown.js'), 'SerialMarkdown');
-    if (pathname === '/lib/offers.js') return sendWrapped(res, path.join(ROOT, 'lib', 'vendor', 'offers.js'), 'Offers');
-    if (pathname === '/lib/money.js') return sendFile(res, path.join(ROOT, 'lib', 'money.js'));
+    const lib = PAGE_LIBS.find(([url]) => pathname === `/${url}`);
+    if (lib) return sendBytes(res, wrapForPage(fs.readFileSync(path.join(ROOT, lib[1]), 'utf8'), lib[2]), 'text/javascript; charset=utf-8');
     return sendFile(res, within(path.join(ROOT, 'public'), pathname === '/' ? 'index.html' : pathname.slice(1)));
   } catch (e) {
     const status = e.status || 500;
@@ -166,6 +169,7 @@ if (require.main === module) {
     console.log(`Open Serial author app: http://localhost:${PORT}/`);
     console.log(`Workspace:   ${store.dir}`);
     console.log(`Secret keys: ${KEYS_DIR}`);
+    console.log(`Reader app:  ${env.readerAppUrl}`);
     console.log(env.specRepo ? `Full check:  using the validator in ${env.specRepo}` : 'Full check:  spec repo not found (set OPEN_SERIAL_SPEC); using the basic rules only');
   });
 }

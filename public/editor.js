@@ -3,7 +3,7 @@
 // Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
-/* global md, Editing, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText,
+/* global md, Editing, openHistory, whenText, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText,
    markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
@@ -189,6 +189,15 @@ async function viewEntry(slug, id) {
       } catch (err) { fail(err); }
     } }, 'Add to the text'), h('button', { class: 'plain shrink', onclick: () => { picBox.hidden = true; } }, 'Cancel')));
 
+  // ---- History: keep the saved text as a version before a big change; restore an earlier one ----
+  const keepVersion = async (reason) => { try { await flush(); await api('POST', `api/novels/${slug}/versions/${id}`, { reason }); } catch {} };
+  const showHistory = () => openHistory({ slug, id, title: e.title, current: () => area.value, restore: async (v) => {
+    await keepVersion('restore');
+    typeInto(area, 0, area.value.length, v.text);
+    area.setSelectionRange(0, 0);
+    toast(`Restored the version from ${whenText(v.at)}. Your text from before is in History too, and ${keyName('Z')} puts it back.`);
+  } });
+
   // ---- tidy punctuation: show every change first, then apply them all at once ----
   // Long stretches without changes are shortened to the words next to each change.
   const around = (parts, keep = 40) => parts.map((p, i) => {
@@ -210,8 +219,9 @@ async function viewEntry(slug, id) {
       r.lines.length > shown.length ? h('p', { class: 'hint' }, `…and ${plural(r.lines.length - shown.length, 'more line')}.`) : null,
     ], [
       h('button', { type: 'button', class: 'plain', onclick: () => dlg.close() }, 'Cancel'),
-      h('button', { type: 'button', onclick: () => {
+      h('button', { type: 'button', onclick: async () => {
         dlg.close();
+        await keepVersion('tidy');
         typeInto(area, 0, area.value.length, r.text);
         area.setSelectionRange(0, 0);
         toast(`Tidied ${plural(r.count, 'thing')}. ${keyName('Z')} puts it back.`);
@@ -294,9 +304,12 @@ async function viewEntry(slug, id) {
     replaceInput.focus();
     showMatches();
   }
-  function replaceEverything() {
-    const v = area.value;
+  async function replaceEverything() {
     if (!found.length) return toast(findInput.value ? 'Nothing matches, so nothing was replaced.' : 'Type what to find first.');
+    await keepVersion('replace');
+    const v = area.value;
+    found = Editing.findAll(v, findInput.value, findOpts);
+    if (!found.length) return;
     const r = Editing.replaceAll(v, findInput.value, replaceInput.value, findOpts);
     // Only the stretch from the first match to the last changes, as one step for Undo.
     const a = found[0].start;
@@ -344,6 +357,7 @@ async function viewEntry(slug, id) {
     h('div', { class: 'tool-group' },
       tool('find', 'Find', () => (findBar.hidden ? openFind() : closeFind()), { title: `Find and replace (${keyName('F')})` }),
       tool('tidy', 'Tidy', tidyNow, { title: 'Tidy punctuation: curly quotes, em dashes and ellipses' }),
+      tool('history', 'History', showHistory, { title: 'History: earlier versions of this chapter' }),
       typewriterButton,
       focusButton));
 

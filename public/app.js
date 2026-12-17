@@ -328,10 +328,10 @@ function previewInReader(slug) {
       built = await api('POST', `api/novels/${slug}/preview-bundle`, {});
       return { name: built.name, bytes: base64Buffer(built.data) };
     },
-    done: ({ ok, message }) => {
+    done: ({ ok, message, sent }) => {
       const later = built && built.problemCount ? ` Before you publish, fix ${built.problemCount === 1 ? 'one problem' : `${built.problemCount} problems`} (see Publish).` : '';
       const empty = built && !built.released ? ' No chapters are out yet, so it shows only the novel’s details.' : '';
-      toast(message + (ok ? empty + later : ''));
+      toast(message + (ok || sent ? empty + later : ''));
     },
   });
 }

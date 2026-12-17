@@ -124,6 +124,7 @@ The web version is a folder of plain files, and we wanted one build that works o
 - **Check both the window and the origin** of every message, and send the ZIP only to the reader app's origin. A page that merely knows the protocol can't get a novel, and can't fake a reply.
 - **Open the window straight from the click**, before building anything; browsers block windows opened after a wait. Build the copy while the reader app loads, and close its window if building fails.
 - **Always end with words for the author:** opened, failed (with the reader's reason), blocked by the browser, or no answer within 20 seconds.
+- **Once the copy is sent, wait longer.** The reader app may first ask its reader something (a site it doesn't know yet, a copy without a seal), so after sending the desk waits up to 3 minutes, and if it still hears nothing it says the copy was sent and to check the reader's window, not that it failed.
 - **The preview copy is built even if download copies are switched off**, and, like the real one, it holds only released, free chapters: never drafts or early-access text.
 - The protocol is small enough to test without a browser: `lib/reader-link.js` takes the browser's parts (open a window, listen, start a timer) as arguments, and the tests pass in pretend ones.
 

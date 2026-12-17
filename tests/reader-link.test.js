@@ -98,12 +98,35 @@ test('preview handoff: ready → one bundle, transferred → opened', async () =
   await tick();
   assert.equal(b.sent.length, 1);
   reply(b, { type: RL.TYPES.opened });
-  assert.deepEqual(b.results, [{ ok: true, message: 'Your preview is open in Serial Reader. Nothing was uploaded.' }]);
+  assert.deepEqual(b.results, [{ ok: true, message: 'Your preview is open in Serial Reader. Nothing was uploaded.', sent: true }]);
   assert.equal(b.listeners.size, 0, 'stops listening');
   assert.equal(b.timers.size, 0, 'stops the clock');
   reply(b, { type: RL.TYPES.failed, reason: 'late' });
   b.fire();
   assert.equal(b.results.length, 1, 'done exactly once');
+});
+
+test('preview handoff: once the copy is sent, the reader app may ask its reader first, so the desk waits longer', async () => {
+  const b = fakeBrowser();
+  start(b);
+  assert.deepEqual([...b.timers].map((t) => t.ms), [20000]);
+  ready(b);
+  assert.equal(b.timers.size, 0, 'the reader app answered: the 20-second clock stops');
+  await tick();
+  assert.equal(b.sent.length, 1);
+  assert.deepEqual([...b.timers].map((t) => t.ms), [RL.SENT_TIMEOUT_MS]);
+  assert.ok(RL.SENT_TIMEOUT_MS >= 120000);
+  assert.equal(b.results.length, 0, 'no “didn’t answer” while its reader decides (an unknown site, an unsealed copy)');
+  reply(b, { type: RL.TYPES.opened }); // the reader said “Open anyway”, a minute later
+  assert.deepEqual(b.results, [{ ok: true, message: 'Your preview is open in Serial Reader. Nothing was uploaded.', sent: true }]);
+
+  const c = fakeBrowser();
+  start(c);
+  ready(c);
+  await tick();
+  c.fire(); // three minutes, and still no word
+  assert.deepEqual(c.results, [{ ok: true, message: 'Sent to Serial Reader. Check its window to finish opening the preview.', sent: true }]);
+  assert.equal(c.listeners.size, 0);
 });
 
 test('preview handoff: ignores other windows and other origins', async () => {
@@ -128,7 +151,7 @@ test('preview handoff: reader says it failed, or says nothing, or the window is 
   ready(b);
   await tick();
   reply(b, { type: RL.TYPES.failed, reason: 'This ZIP has no novel.json' });
-  assert.deepEqual(b.results, [{ ok: false, message: 'Serial Reader couldn’t open the preview: This ZIP has no novel.json' }]);
+  assert.deepEqual(b.results, [{ ok: false, message: 'Serial Reader couldn’t open the preview: This ZIP has no novel.json', sent: true }]);
 
   b = fakeBrowser();
   start(b);
@@ -141,7 +164,7 @@ test('preview handoff: reader says it failed, or says nothing, or the window is 
   b = fakeBrowser({ blocked: true });
   let made = false;
   start(b, async () => { made = true; });
-  assert.deepEqual(b.results, [{ ok: false, message: 'Your browser blocked the new window. Allow pop-ups for this page, then try again.' }]);
+  assert.deepEqual(b.results, [{ ok: false, message: 'Your browser blocked the new window. Allow pop-ups for this page, then try again.', sent: false }]);
   assert.equal(made, false, 'nothing is built when the window was blocked');
   assert.equal(b.listeners.size, 0);
 });
@@ -151,7 +174,7 @@ test('preview handoff: if the bundle can’t be made, the reader window is close
   start(b, async () => { throw new Error('Chapter 2 has a broken picture'); });
   await tick();
   assert.equal(b.popup.closed, true);
-  assert.deepEqual(b.results, [{ ok: false, message: 'The preview couldn’t be made: Chapter 2 has a broken picture' }]);
+  assert.deepEqual(b.results, [{ ok: false, message: 'The preview couldn’t be made: Chapter 2 has a broken picture', sent: false }]);
   ready(b);
   await tick();
   assert.equal(b.sent.length, 0);

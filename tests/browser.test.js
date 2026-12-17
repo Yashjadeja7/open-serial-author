@@ -63,10 +63,10 @@ function loadEngine() {
 
 test('web version: the engine loads without any of Node’s built-ins', () => {
   const { OSA, out } = loadEngine();
-  for (const f of ['index.html', 'app.js', 'style.css', 'engine.js', 'boot.js', 'examples.json', 'lib/serial-markdown.js', 'lib/money.js', 'lib/offers.js', '.nojekyll']) {
+  for (const f of ['index.html', 'app.js', 'editor.js', 'style.css', 'engine.js', 'boot.js', 'examples.json', 'config.json', '_headers', 'lib/serial-markdown.js', 'lib/money.js', 'lib/offers.js', 'lib/editing.js', 'lib/reader-link.js', '.nojekyll']) {
     assert.ok(fs.existsSync(path.join(out, f)), f);
   }
-  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /<script src="engine.js"><\/script>\s*<script src="boot.js"><\/script>\s*<script src="app.js">/);
+  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /<script src="engine.js\?v=\w+"><\/script>\s*<script src="boot.js\?v=\w+"><\/script>\s*<script src="app.js\?v=\w+">/);
   assert.equal(typeof OSA.require('lib/api.js').handle, 'function');
   assert.equal(typeof OSA.require('lib/browser/env.js').createEnv, 'function');
 });

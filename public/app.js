@@ -304,6 +304,40 @@ let lastResult = null; // last check/publish result
 async function loadWs() { ws = await api('GET', 'api/workspace'); return ws; }
 const isWeb = () => ws && ws.mode === 'browser';
 
+// ---------- Serial Reader (lib/reader-link.js) ----------
+// Its address comes from config.json (web version) or READER_APP_URL (computer version).
+const readerApp = () => (ws && ws.readerApp) || ReaderLink.DEFAULT_READER_APP_URL;
+const base64Buffer = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+
+// "Preview in Serial Reader": open the reader app in a new window and hand it this novel's download copy,
+// built from what is saved now. Must be called straight from a click, or browsers block the window.
+function previewInReader(slug) {
+  let built = null;
+  toast('Opening Serial Reader…');
+  ReaderLink.previewInReader({
+    app: readerApp(),
+    open: (url) => window.open(url, '_blank'),
+    listen: (fn) => { window.addEventListener('message', fn); return () => window.removeEventListener('message', fn); },
+    later: (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); },
+    bundle: async () => {
+      await flush();
+      built = await api('POST', `api/novels/${slug}/preview-bundle`, {});
+      return { name: built.name, bytes: base64Buffer(built.data) };
+    },
+    done: ({ ok, message }) => {
+      const later = built && built.problemCount ? ` Before you publish, fix ${built.problemCount === 1 ? 'one problem' : `${built.problemCount} problems`} (see Publish).` : '';
+      const empty = built && !built.released ? ' No chapters are out yet, so it shows only the novel’s details.' : '';
+      toast(message + (ok ? empty + later : ''));
+    },
+  });
+}
+const readerButton = (slug, label = 'Preview in Serial Reader') => h('button', { type: 'button', class: 'plain shrink', title: 'See it as readers will, in the Serial Reader app. Nothing is uploaded.', onclick: () => previewInReader(slug) }, label);
+// For a novel at a real web address: open it in Serial Reader (works once its files are uploaded there).
+function openInReader(address) {
+  const link = ReaderLink.liveNovelLink(address);
+  return link ? h('p', { class: 'small muted live-link' }, h('a', { href: ReaderLink.openUrl(readerApp(), link), target: '_blank', rel: 'noopener' }, 'Open in Serial Reader ↗'), ' — works once your files are uploaded to ', new URL(link).host, '.') : null;
+}
+
 // The tablet menu (a drawer) and the web version's banner.
 const menuButton = document.getElementById('menu-button');
 const scrim = document.getElementById('scrim');
@@ -326,7 +360,9 @@ function drawChrome() {
         try { await api('POST', 'api/reset', {}); location.hash = '#/'; route(); } catch (e) { fail(e); }
       } }, 'Start over') : null)
     : null);
-  fill(document.getElementById('sidebar-foot'), isWeb() ? 'Web version · saved in this browser' : `Saved on this computer`);
+  fill(document.getElementById('sidebar-foot'),
+    h('div', {}, h('a', { class: 'reader-link', href: readerApp(), target: '_blank', rel: 'noopener' }, 'Serial Reader ↗'), ' — where readers read'),
+    h('div', {}, isWeb() ? 'Web version · saved in this browser' : 'Saved on this computer'));
 }
 
 async function route() {
@@ -407,7 +443,7 @@ async function viewHome() {
       h('div', { class: 'example-grid' }, examples.map((x) => h('button', { class: 'example-card', onclick: async () => {
         try { await api('POST', 'api/example', { name: x.name }); toast(`Opened “${x.title}”`); route(); } catch (e) { fail(e); }
       } }, h('strong', {}, x.title), h('span', { class: 'small' }, x.blurb), h('span', { class: 'small muted' }, x.novels.join(' · '))))),
-      h('p', { class: 'muted small', style: 'margin-top:1.5rem' }, isWeb() ? 'Your work is kept in this browser.' : `Your work is kept on this computer, in ${ws.dir}`));
+      h('p', { class: 'muted small', style: 'margin-top:1.5rem' }, isWeb() ? 'Your work is kept in this browser.' : `Your work is kept on this computer, in ${ws.dir}`, ' · ', h('a', { href: readerApp(), target: '_blank', rel: 'noopener' }, 'See the Serial Reader app ↗')));
     return;
   }
   const a = ws.author || {};
@@ -548,7 +584,8 @@ async function viewNovel(slug, tab) {
   const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   fill($app,
     h('div', { class: 'crumb' }, h('a', { href: '#/' }, '← My novels')),
-    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…')),
+    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('div', { class: 'head-actions' }, readerButton(slug), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…'))),
+    openInReader(nv.address),
     h('nav', { class: 'tabs', 'aria-label': 'Parts of this novel' }, tabs.map(([t, l]) => h('a', { href: `#/novel/${slug}/${t}`, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'page' : null }, l))),
     body,
     h('div', { class: 'sticky-actions' }, saveStatus()));
@@ -874,7 +911,9 @@ function viewPublish() {
             isWeb()
               ? h('button', { class: 'big shrink', onclick: download }, 'Download my files (ZIP)')
               : h('button', { class: 'big shrink', onclick: () => api('POST', 'api/open-export', {}).catch(fail) }, 'Show my files'),
-            ...r.reports.filter((rep) => rep.folder).map(previewLink)))
+            ...r.reports.filter((rep) => rep.folder).map(previewLink),
+            ...r.reports.filter((rep) => rep.folder).map((rep) => readerButton(rep.slug, r.reports.length > 1 ? `Preview “${rep.title}” in Serial Reader` : 'Preview in Serial Reader'))),
+          r.reports.map((rep) => openInReader(rep.self)))
         : errors.length
           ? h('div', { class: 'notice bad' }, h('strong', {}, errors.length === 1 ? 'One thing to fix first' : `${errors.length} things to fix first`), ' — click “Fix this” next to each one, then come back.')
           : h('div', { class: 'notice good' }, '✓ No problems found. ', published ? '' : 'You’re ready to publish.'),

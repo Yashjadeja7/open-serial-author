@@ -72,6 +72,14 @@ The chapter editor is made for long writing sessions:
 
 Everything saves by itself as you type. The app is laid out for each screen: a sidebar on computers, a fold-away menu on tablets, and a bottom bar on phones. It follows your device's light or dark setting.
 
+### Seeing it in Serial Reader
+
+The writing desk is connected to [Serial Reader](https://yashjadeja7.github.io/open-serial-reader/), the reader app:
+
+- **Preview in Serial Reader** (on each novel's page, and after you publish) opens your novel in Serial Reader exactly as readers will get it, before you upload anything. The app makes the novel's download copy fresh, with your latest changes, and hands it to the Serial Reader window directly: nothing is uploaded, and drafts and early-access chapters are never included.
+- **Open in Serial Reader** appears once a novel has a real web address. It opens the live novel there (it works once your files are uploaded).
+- To connect a different reader app (your own copy of Serial Reader, say), set `READER_APP_URL` (see [Host it anywhere](#host-it-anywhere)).
+
 ## The web version
 
 The [live web version](https://yashjadeja7.github.io/open-serial-author/) is the same app running entirely in your browser: the same screens, the same publishing engine, the same checks. The differences:
@@ -81,7 +89,35 @@ The [live web version](https://yashjadeja7.github.io/open-serial-author/) is the
 - Your seal is made with the browser's built-in signing (most current browsers have it). If a browser can't, the app says so and publishes without a seal.
 - The full Open Serial check needs the computer version; the web version runs the basic checks.
 
-To try the web version on your computer: `npm run web`, then open http://localhost:5190/open-serial-author/. It is built by `node bin/build-web.js` (no packages) and published to GitHub Pages by `.github/workflows/pages.yml`.
+To try the web version on your computer: `npm run web`, then open http://localhost:5190/. It is built by `node bin/build-web.js` (no packages) into `dist-web/`, a folder of plain files that works at a domain's root or under a sub-folder without rebuilding (try `node bin/serve-web.js --base /open-serial-author/`).
+
+## Host it anywhere
+
+The web version is a folder of plain files, so any host can serve it. Each one builds it the same way (`node bin/build-web.js --out dist-web`, no packages to install) and sends the same security headers.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYashjadeja7%2Fopen-serial-author&env=READER_APP_URL&envDescription=The%20Serial%20Reader%20app%20to%20connect%20to.%20For%20the%20public%20one%2C%20enter%20https%3A%2F%2Fyashjadeja7.github.io%2Fopen-serial-reader%2F&envLink=https%3A%2F%2Fgithub.com%2FYashjadeja7%2Fopen-serial-author%23host-it-anywhere&project-name=writing-desk&repository-name=writing-desk)
+[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Yashjadeja7/open-serial-author)
+
+| Host | How |
+|---|---|
+| **Vercel** | Press *Deploy with Vercel*, or import the repository: `vercel.json` already holds the build command, the output folder and the headers. |
+| **Netlify** | Press *Deploy to Netlify*, or import the repository: `netlify.toml` builds it, and the headers come from the `_headers` file the build makes. |
+| **Cloudflare Pages** | Import the repository with build command `node bin/build-web.js --out dist-web` and output folder `dist-web` (`.node-version` picks Node 22). Headers come from `_headers`, as on Netlify. |
+| **GitHub Pages** | Fork the repository and set *Settings → Pages → Source* to *GitHub Actions*; `.github/workflows/pages.yml` publishes every push to `main`. Pages can't send headers, so the page carries its security policy in a `<meta>` tag. |
+| **Docker** | `docker build -t writing-desk .` then `docker run -p 8080:8080 writing-desk`, and open http://localhost:8080/. A tiny Node server (`bin/serve-web.js`) sends the headers. |
+| **Any web server** | Run `node bin/build-web.js` and upload `dist-web/` anywhere, at the root or in a sub-folder. Copy the headers from `dist-web/_headers` into your server's settings. |
+
+**Settings.** None are needed; these change where the app points:
+
+| Setting | Where to set it | What it does |
+|---|---|---|
+| `READER_APP_URL` | Your host's environment variables when it builds (on GitHub Pages, a repository variable); `docker run -e`; or before `npm start` | The Serial Reader app that *Preview in Serial Reader* and *Open in Serial Reader* use. Default: `https://yashjadeja7.github.io/open-serial-reader/`. Must be `https` (or `http://localhost` for testing) |
+| `config.json` | `dist-web/config.json`, after building or uploading | Holds `readerAppUrl`, read each time the app starts. Edit it on your host to change the reader app without rebuilding |
+| `PORT`, `HOST`, `WEB_BASE` | `bin/serve-web.js` and Docker | Where the small server listens (default `127.0.0.1:5190`; `0.0.0.0:8080` in Docker) and the sub-folder it serves under (default `/`). `READER_APP_URL` set here replaces the one in `config.json` |
+
+**Where the work is kept.** Wherever it is hosted, the web version saves each writer's work in their own browser only. The host just serves the app's files; no chapter ever reaches it. That also means work doesn't follow you to another browser or device, and clearing the browser's data clears it. To keep your work in a folder you can back up, use the computer version (`npm start`), which only ever listens on your own computer and is not meant to be hosted.
+
+**One header policy.** The security headers are written once, in `lib/web-headers.js`: a strict Content Security Policy (scripts only from the app itself), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-cache`, so browsers always check for a newer copy. The page loads its scripts as `app.js?v=<version>`, so after an update no browser or host cache can mix old and new files. `vercel.json`, `_headers`, the `<meta>` tag and `bin/serve-web.js` all use the same list, and a test checks that they match.
 
 ## Where things are kept
 
@@ -133,6 +169,8 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/build.js` | Turns the workspace into the public files (all the chores above). Same input and time, same files |
 | `lib/editing.js` | The editor's helpers: bold/italic/underline on a selection, tidy punctuation, find and replace. Shared by the page and the engine |
 | `lib/page-libs.js` | The list of shared `lib/` files the page loads with `<script>` tags (in both versions) |
+| `lib/reader-link.js` | The connection to Serial Reader: its address, the *Open in Serial Reader* link, and the preview handoff (window messages carrying the novel's download copy) |
+| `lib/web-headers.js` | The web version's security headers, written once for every host |
 | `lib/check.js` | Runs the standard's validator on those files and puts problems into plain words |
 | `lib/publish.js` | Check, then write the export folder and remember what was released |
 | `lib/store.js` | Reads and writes the workspace |
@@ -143,7 +181,8 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/browser/` | The web version: small stand-ins for Node's built-ins (`shims.js`), storage and seal in the browser (`env.js`), start-up (`boot.js`) |
 | `public/` | The app you see: `app.js` (helpers, menus, novels, profile, publishing), `editor.js` (the chapter editor) |
 | `bin/export.js` | Publish from the command line (`npm run publish-due`) |
-| `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`) and try it locally |
+| `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`), and serve it with the right headers (locally or in Docker) |
+| `vercel.json`, `netlify.toml`, `Dockerfile`, `.github/workflows/pages.yml` | Hosting the web version (see [Host it anywhere](#host-it-anywhere)) |
 
 The full format check uses the validator from the standard's repo, found next to this folder (`../Web novel`, or set `OPEN_SERIAL_SPEC`). That validator needs two packages the standard's repo already has installed, so this app borrows them instead of adding its own. Without it, the app runs the basic rules only and says so.
 
@@ -153,7 +192,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-46 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace.
+62 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace. And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
 
 ## Testing with a reader app
 
@@ -164,6 +203,8 @@ node bin/export.js --workspace examples/library/arthur-conan-doyle --out ../test
 ```
 
 Use a copy of an example if you don't want its publishing memory (revisions, archives) saved into it. The output has one folder per web address, named after the host (for example `adventures-of-sherlock-holmes.example/`), holding plain Open Serial files. Check it with `node tools/validate.js <folder>` from the standard's repo. For the reader app's development server, map each host name in its `dev-sites.json` to the matching folder.
+
+For a quick look without uploading anything, use **Preview in Serial Reader** instead (see above). To point the app at a reader app on your computer, start it with `READER_APP_URL=http://localhost:<port>/ npm start`.
 
 ## Notes for app makers
 

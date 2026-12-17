@@ -1,21 +1,28 @@
 #!/usr/bin/env node
 'use strict';
-// Makes the web version: a folder of plain files that runs entirely in a browser (for GitHub Pages).
+// Makes the web version: a folder of plain files that runs entirely in a browser, on any static host,
+// at a domain's root or under a sub-path (every address inside is relative).
 //
-//   node bin/build-web.js [--out dist-web]
+//   node bin/build-web.js [--out dist-web]          READER_APP_URL=… sets the Serial Reader address
 //
 // What goes in:
-//   index.html, app.js, style.css   the same interface as the local version (from public/)
+//   index.html, app.js, style.css…   the same interface as the local version (from public/)
 //   lib/*.js                         the shared helpers the page uses (lib/page-libs.js lists them)
 //   engine.js                        the app's engine (lib/*.js) wrapped so a browser can load it,
 //                                    with small stand-ins for Node's built-ins (lib/browser/shims.js)
 //   boot.js                          runs the engine in the page, in place of the local server
 //   examples.json                    the example authors, to explore
+//   config.json                      settings read when the app starts; edit it after uploading to change
+//                                    them: { "readerAppUrl": the Serial Reader app to connect to }
+//   _headers                         the security headers, for Netlify and Cloudflare Pages
 // No packages: this script is the whole "bundler".
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const { PAGE_LIBS, wrapForPage } = require('../lib/page-libs');
+const { readerAppUrl } = require('../lib/reader-link');
+const { META_CSP, headersFile } = require('../lib/web-headers');
 
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2);
@@ -107,17 +114,35 @@ function examples() {
   });
 }
 
-function main(OUT = DEFAULT_OUT) {
+// Every file in a folder, as [relative path, bytes], in a fixed order.
+function filesIn(dir, prefix = '') {
+  return fs.readdirSync(dir).sort().flatMap((f) => {
+    const p = path.join(dir, f);
+    return fs.statSync(p).isDirectory() ? filesIn(p, `${prefix}${f}/`) : [[prefix + f, fs.readFileSync(p)]];
+  });
+}
+
+function main(OUT = DEFAULT_OUT, { readerApp = process.env.READER_APP_URL } = {}) {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(path.join(OUT, 'lib'), { recursive: true });
   for (const f of fs.readdirSync(path.join(ROOT, 'public'))) fs.copyFileSync(path.join(ROOT, 'public', f), path.join(OUT, f));
-  const html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
-  if (!html.includes('<script src="app.js"></script>')) throw new Error('index.html changed: update build-web.js');
-  fs.writeFileSync(path.join(OUT, 'index.html'), html.replace('<script src="app.js"></script>', '<script src="engine.js"></script>\n<script src="boot.js"></script>\n<script src="app.js"></script>'));
   for (const [url, file, name] of PAGE_LIBS) fs.writeFileSync(path.join(OUT, url), wrapForPage(fs.readFileSync(path.join(ROOT, file), 'utf8'), name));
   fs.writeFileSync(path.join(OUT, 'engine.js'), engine());
   fs.copyFileSync(path.join(ROOT, 'lib', 'browser', 'boot.js'), path.join(OUT, 'boot.js'));
   fs.writeFileSync(path.join(OUT, 'examples.json'), JSON.stringify(examples()));
+
+  // A fingerprint of everything the page loads. index.html asks for "app.js?v=<it>", so after an update
+  // no browser or host cache can mix the new page with old scripts.
+  const version = crypto.createHash('sha256').update(filesIn(OUT).map(([p, b]) => `${p}:${crypto.createHash('sha256').update(b).digest('hex')}`).join('\n')).digest('hex').slice(0, 12);
+  let html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  if (!html.includes('<script src="app.js"></script>') || !html.includes('<meta charset="utf-8">')) throw new Error('index.html changed: update build-web.js');
+  html = html
+    .replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${META_CSP}">`)
+    .replace('<script src="app.js"></script>', '<script src="engine.js"></script>\n<script src="boot.js"></script>\n<script src="app.js"></script>')
+    .replace(/(<script src="|<link rel="stylesheet" href=")([^"?#:]+)"/g, `$1$2?v=${version}"`);
+  fs.writeFileSync(path.join(OUT, 'index.html'), html);
+  fs.writeFileSync(path.join(OUT, 'config.json'), JSON.stringify({ readerAppUrl: readerAppUrl(readerApp), version }, null, 2) + '\n');
+  fs.writeFileSync(path.join(OUT, '_headers'), headersFile());
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
   return OUT;
 }

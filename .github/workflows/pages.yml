@@ -25,6 +25,8 @@ jobs:
           node-version: 22
       - name: Build the web version (no packages needed)
         run: node bin/build-web.js --out dist-web
+        env:
+          READER_APP_URL: ${{ vars.READER_APP_URL }} # optional repository variable; empty means the public Serial Reader
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

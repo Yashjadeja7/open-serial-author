@@ -129,6 +129,10 @@ details.panel[open] > summary { margin-bottom: .5rem; }
 .list-edit .item { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .9rem 1rem; margin: .6rem 0; background: var(--bg); }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
 .page-head h1 { margin: 0; }
+.head-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.live-link { margin: -.5rem 0 1rem; }
+.sidebar-foot { display: grid; gap: .35rem; }
+.sidebar-foot .reader-link { font-weight: 600; text-decoration: none; }
 .crumb { font-size: .9rem; margin-bottom: .25rem; }
 .crumb a { text-decoration: none; color: var(--muted); }
 .crumb a:hover { color: var(--accent); }

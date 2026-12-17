@@ -9,6 +9,7 @@
 //   AUTHOR_WORKSPACE   workspace folder (default ./workspace)
 //   AUTHOR_KEYS        secret key folder (default ~/.open-serial-author/keys, outside the workspace)
 //   OPEN_SERIAL_SPEC   the spec repo, for the full validator (default ../Web novel)
+//   READER_APP_URL     the Serial Reader app for "Preview in Serial Reader" (default: the public one)
 //   PORT               default 5180
 const http = require('http');
 const fs = require('fs');
@@ -21,6 +22,7 @@ const { verifyBundle } = require('./lib/bundle');
 const { specRepo } = require('./lib/check');
 const { handle, HttpError, mergeProject, typeOf } = require('./lib/api');
 const { PAGE_LIBS, wrapForPage } = require('./lib/page-libs');
+const { readerAppUrl } = require('./lib/reader-link');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 5180);
@@ -56,6 +58,7 @@ function listExamples() {
 const env = {
   mode: 'local',
   store,
+  readerAppUrl: readerAppUrl(process.env.READER_APP_URL),
   exportDir: EXPORT_DIR,
   specRepo: specRepo(),
   exported: () => fs.existsSync(path.join(EXPORT_DIR, MARKER)),
@@ -77,7 +80,7 @@ const env = {
     backupSeed: (publicKey) => keys.backupText(KEYS_DIR, publicKey),
     import: (seed) => keys.importKey(KEYS_DIR, seed, store.dir),
   },
-  prepare: (now) => prepare(store, { now, keysDir: KEYS_DIR }),
+  prepare: (now, workspace) => prepare(store, { now, keysDir: KEYS_DIR, workspace }),
   publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR }),
   exportFile: (rel) => readIf(within(EXPORT_DIR, rel)),
   verifyBundle,
@@ -160,6 +163,7 @@ if (require.main === module) {
     console.log(`Open Serial author app: http://localhost:${PORT}/`);
     console.log(`Workspace:   ${store.dir}`);
     console.log(`Secret keys: ${KEYS_DIR}`);
+    console.log(`Reader app:  ${env.readerAppUrl}`);
     console.log(env.specRepo ? `Full check:  using the validator in ${env.specRepo}` : 'Full check:  spec repo not found (set OPEN_SERIAL_SPEC); using the basic rules only');
   });
 }

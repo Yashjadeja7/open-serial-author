@@ -103,6 +103,27 @@ Lessons:
 - **Same seal format everywhere.** The browser imports the same 32-byte seed the computer version and the spec's `seal.js` use, so a seal backed up in one can be restored in the other.
 - **Be honest on screen.** A permanent banner says the work is saved in this browser only, and points to the computer version for real publishing.
 
+## Hosting the web version anywhere
+
+The web version is a folder of plain files, and we wanted one build that works on every static host, at a domain's root or under a sub-folder, without rebuilding. What that took:
+
+- **Only relative addresses.** No `/app.js`, no `<base>`: the same folder works at `writing-desk.vercel.app/` and at `name.github.io/open-serial-author/`. A test checks every `src` and `href` in the built page.
+- **Settings read at start-up, not baked into the scripts.** The Serial Reader address is in `config.json`, which the build fills from `READER_APP_URL` and the app fetches when it starts. A host owner can edit that one file after uploading. The computer version reads the same variable.
+- **One header policy, written once.** `lib/web-headers.js` holds the headers; `vercel.json` carries a copy, the build writes `_headers` (Netlify, Cloudflare Pages) and a `<meta>` copy of the Content Security Policy (GitHub Pages can't send headers), and the small Node server used by Docker sends the same list. A test fails if any copy drifts.
+- **The policy has one surprise:** `style-src` allows inline styles, because the web version previews a novel's web page as a blob page with its own `<style>`, and a blob page inherits the app's policy. Scripts stay strictly `'self'`.
+- **Never mix old and new files.** File names don't change between versions, so every file is sent with `Cache-Control: no-cache` (cheap: unchanged files answer "not modified"), and the page loads `app.js?v=<fingerprint of the build>`, so a cached old script can never run with a new page.
+- **Don't add `Cross-Origin-Opener-Policy: same-origin`.** It is often recommended, but it cuts the link between this window and the reader window that the preview opens.
+
+## Handing a novel to a reader app without uploading it
+
+*Preview in Serial Reader* opens the reader app's `#/preview` page in a new window and hands it the novel's download copy (the same ZIP publishing makes, built fresh with the latest changes) with `postMessage`. The reader app says it is ready, the writing desk answers once with the ZIP (transferred, not copied), and the reader app says whether it opened it. Lessons:
+
+- **Check both the window and the origin** of every message, and send the ZIP only to the reader app's origin. A page that merely knows the protocol can't get a novel, and can't fake a reply.
+- **Open the window straight from the click**, before building anything; browsers block windows opened after a wait. Build the copy while the reader app loads, and close its window if building fails.
+- **Always end with words for the author:** opened, failed (with the reader's reason), blocked by the browser, or no answer within 20 seconds.
+- **The preview copy is built even if download copies are switched off**, and, like the real one, it holds only released, free chapters: never drafts or early-access text.
+- The protocol is small enough to test without a browser: `lib/reader-link.js` takes the browser's parts (open a window, listen, start a timer) as arguments, and the tests pass in pretend ones.
+
 ## What isn't built yet
 
 - Taking payments and giving buyers their private copies (needs a payment host).

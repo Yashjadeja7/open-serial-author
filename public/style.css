@@ -781,3 +781,19 @@ button.toggle-chip.add { color: var(--accent); }
   .gloss-main { flex-basis: calc(100% - 60px); }
   .gloss-standing { margin-left: calc(44px + .7rem); }
 }
+
+/* Get it found */
+.found-novel { margin-bottom: 1.5rem; }
+.switch-row { display: grid; grid-template-columns: auto 1fr; gap: 1rem; align-items: center; cursor: pointer; margin: 0 0 1.25rem; font-weight: 400; }
+.switch-row span { display: grid; }
+.switch-row input { appearance: none; width: 3.25rem; height: 2rem; border: 0; border-radius: 1rem; background: var(--line); position: relative; margin: 0; padding: 0; cursor: pointer; transition: background-color .15s; }
+.switch-row input::after { content: ''; position: absolute; left: .2rem; top: .2rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: translate .15s; }
+.switch-row input:checked { background: var(--ok, #14733f); }
+.switch-row input:checked::after { translate: 1.25rem 0; }
+.switch-row input:disabled { opacity: .5; cursor: default; }
+.club-code { display: flex; gap: .6rem; align-items: flex-end; }
+.club-code label { flex: 1 1 auto; max-width: 20rem; margin: 0; }
+.club-rows { list-style: none; padding: 0; margin: 0 0 1rem; }
+.club-rows li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.club-rows li > span { display: grid; }
+.found-novel .problem { color: var(--err); }

@@ -685,6 +685,7 @@ function rightsPanel(nv) {
     h('p', { class: 'hint' }, 'You keep the copyright to your story. Here you say what readers and others may do with it.'),
     field('What may others do?', pick, 'Reader apps explain your choice to readers in plain words.'),
     urlBox,
+    checkbox(nv, 'unlisted', 'Keep it out of clubs and Discover'),
     field('In your own words', rightsBox, 'Reader apps show this too.'),
     field('Contact for rights questions', text(nv, 'rights_contact', { placeholder: 'rights@your-name.example or https://…' }), 'Optional. Where people can ask to translate or adapt this story, or report a copy.'));
 }
@@ -961,7 +962,7 @@ function viewPublish() {
       ? [shelf,
         h('div', { class: 'publish-go' }, h('button', { class: 'big', onclick: () => run('export') }, 'Publish'),
           h('p', { class: 'muted' }, isWeb() ? 'You get one ZIP file to upload to your website.' : 'You get a folder to upload to your website.')),
-        out]
+        out, foundPanel()]
       : emptyState('book', 'Nothing to publish yet', 'Start a novel first.', h('a', { class: 'button', href: '#/new' }, 'Start a novel'))));
   if (ws.novels.length) run('check');
 }

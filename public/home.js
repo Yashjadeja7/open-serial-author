@@ -1,7 +1,7 @@
 'use strict';
 // The home screen: back into the chapter you were writing, your novels as covers, and your writing days.
 // And the start screen for someone with an empty desk. Every part comes from what is on the desk.
-/* global h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
+/* global announceNovels, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
 
 const kindLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? e.label || 'Side story' : `Chapter ${e.number}`);
 
@@ -101,6 +101,7 @@ async function resetDesk() {
 
 async function viewHome() {
   if (!ws.exists) return viewStart();
+  announceNovels().catch(() => {}); // novels that wait for their files to be online (clubs.js)
   fill($app,
     ws.key.example ? h('div', { class: 'notice slim' }, h('span', {}, `This is ${(ws.author || {}).name || 'an example'}’s desk. Look around and try anything.`), isWeb() ? h('button', { class: 'plain', onclick: resetDesk }, 'Clear it and start mine') : null) : null,
     ws.last ? keepWriting(ws.last) : null,

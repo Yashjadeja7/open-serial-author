@@ -9,6 +9,7 @@
 //   AUTHOR_WORKSPACE   workspace folder (default ./workspace)
 //   AUTHOR_KEYS        secret key folder (default ~/.open-serial-author/keys, outside the workspace)
 //   OPEN_SERIAL_SPEC   the spec repo, for the full validator (default ../Web novel)
+//   CLUBS_URL          the club service novels can be listed at (default: the public one)
 //   READER_APP_URL     the Serial Reader app for "Preview in Serial Reader" (default: the public one)
 //   PORT               default 5180
 const http = require('http');
@@ -68,6 +69,7 @@ const env = {
   mode: 'local',
   store,
   readerAppUrl: readerAppUrl(process.env.READER_APP_URL),
+  clubsUrl: process.env.CLUBS_URL,
   exportDir: EXPORT_DIR,
   privateDir: PRIVATE_DIR,
   specRepo: specRepo(),

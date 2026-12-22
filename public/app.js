@@ -723,6 +723,7 @@ function novelDetails(proj, slug) {
         nv.cover ? picture(`api/novels/${slug}/files/${nv.cover}?t=${Date.now()}`, { class: 'shrink cover-preview', alt: '' }) : null,
         h('div', {},
           field(nv.cover ? 'Choose a different cover' : 'Choose a cover picture', coverInput, 'A picture file under 2 MB.'),
+          h('div', { class: 'cover-make-row' }, h('span', { class: 'hint' }, nv.cover ? 'Or design a new one here, from your title:' : 'No picture? Design one here, from your title:'), coverMakerButton(proj, slug)),
           nv.cover ? field('Describe the cover in words', text(nv, 'cover_alt', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “A white lighthouse on a dark marsh at night”' }), 'Needed: read aloud to readers who can’t see it.') : null))),
     h('div', { class: 'panel' }, h('h2', {}, 'Who is it for?'),
       field('Age rating', select(nv, 'rating', RATINGS)),

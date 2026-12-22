@@ -274,16 +274,69 @@ function linksEditor(arr) {
     removeBtn(remove)), () => ({ type: 'website', title: '', url: '' }), '+ Add a link');
 }
 
+// Small prices: what card fees leave of them (lib/fees.js, monetization 4.7). The fees are the author's
+// own host's when it can be asked, else typical ones, labelled so. Asked once per page; a warning
+// never stops the author saving a price.
+let feeCache = null;
+function feeInfo(slug) {
+  if (!feeCache || feeCache.slug !== slug) feeCache = { slug, info: api('GET', `api/novels/${slug}/host/fees`).catch(() => ({ source: 'typical', why: 'unreachable' })) };
+  return feeCache.info;
+}
+function feeNote(p, info, guard) {
+  if (!p.amount || p.currency === 'coins') return null;
+  const c = Fees.check(p.amount, p.currency, info.source === 'host' ? info.fees : null);
+  if (!c) return null;
+  const m = (n) => Money.label({ currency: p.currency, amount: n });
+  const rate = `${c.fixed ? `${m(c.fixed)} + ` : ''}${c.percent}%`;
+  const lead = c.typical ? `Card fees typically take about ${rate} per payment` : `Your host and its payment service take about ${rate} per payment`;
+  const said = c.belowMinimum ? `Your host doesn’t take payments under ${m(c.minimum)}, so readers can’t pay ${m(c.gross)} for ${guard.what} there.`
+    : c.net <= 0 ? `${lead}, so you’d receive ${m(0)} for ${guard.what}.`
+    : `${lead}, so you’d receive about ${m(c.net)} of ${m(c.gross)} for ${guard.what}.`;
+  return h('div', { class: `fee-note ${c.level}` },
+    h('p', {}, h('span', { class: 'fee-icon', 'aria-hidden': 'true' }, c.level === 'bad' ? '!' : 'i'), h('span', {}, said, ' ', guard.advice ? guard.advice() : '')),
+    guard.action ? guard.action() : null,
+    c.typical && info.source !== 'host' && info.why !== 'no-host' ? h('p', { class: 'small muted' }, info.why === 'no-key' ? 'These are typical card fees. Add your host’s admin key under Readers & money to see its own.' : 'These are typical card fees: your host didn’t say its own.') : null);
+}
+// One tap: sell the novel's early-access chapters together, for less than one by one.
+function bundleButton(proj, slug, e, onDone) {
+  const locked = proj.entries.filter((x) => x.type !== 'notice' && x.access === 'locked').sort((a, b) => a.number - b.number);
+  if (locked.length < 2) return h('a', { class: 'button plain small', href: `#/novel/${slug}/money` }, 'Set up a bundle or membership');
+  return h('button', { type: 'button', class: 'plain small', onclick: () => {
+    const nv = proj.novel;
+    nv.offers = nv.offers || [];
+    let id = 'bundle';
+    for (let i = 2; nv.offers.some((o) => o.id === id); i++) id = `bundle-${i}`;
+    const price = (e.price || []).filter((p) => p.amount && p.currency !== 'coins').map((p) => {
+      const sum = locked.reduce((n, x) => n + ((x.price || []).find((q) => q.currency === p.currency && q.amount) || p).amount, 0);
+      const step = 10 ** Math.max(0, Money.decimals(p.currency) - 1);
+      return { currency: p.currency, amount: Math.max(p.amount, Math.round((sum * 0.8) / step) * step) };
+    });
+    const title = `Early access: ${locked.length} chapters`;
+    nv.offers.push({ id, type: 'bundle', title, entries: locked.map((x) => x.id), price });
+    markDirty();
+    onDone();
+    toast(`Added “${title}” for ${price.map(Money.label).join(' or ')} (20% off one by one). Change it under Selling.`);
+  } }, `Sell the ${locked.length} early-access chapters as a bundle`);
+}
+
 // Prices: stored in smallest units (monetization 4.1), typed and shown as normal money.
-function priceEditor(arr, onChange = () => {}) {
+// guard (optional): { info: feeInfo(slug), what: 'this chapter', advice(), action() } for the small-price note.
+function priceEditor(arr, onChange = () => {}, guard = null) {
   return listEditor(arr, (p, remove, redraw) => {
+    const note = h('div', { class: 'fee-slot', 'aria-live': 'polite' });
+    const drawNote = () => {
+      if (!guard) return;
+      const amount = p.amount;
+      guard.info.then((info) => { if (p.amount === amount) fill(note, feeNote(p, info, guard)); });
+    };
     const amountBox = h('input', { type: 'text', inputmode: 'decimal', value: p.amount ? Money.fromSmallest(p.currency, p.amount) : '', placeholder: '0.00' });
     const msg = h('div', { class: 'hint' }, p.amount ? Money.label(p) : '');
     amountBox.addEventListener('input', () => {
       const n = Money.toSmallest(p.currency, amountBox.value);
       if (n) { p.amount = n; msg.textContent = Money.label(p); } else { delete p.amount; msg.textContent = amountBox.value ? `That isn’t an amount in ${p.currency}` : ''; }
-      markDirty(); onChange();
+      markDirty(); onChange(); drawNote();
     });
+    drawNote();
     const wasBox = h('input', { type: 'text', inputmode: 'decimal', value: p.was ? Money.fromSmallest(p.currency, p.was) : '', placeholder: 'usual price' });
     wasBox.addEventListener('input', () => { const n = Money.toSmallest(p.currency, wasBox.value); if (n) p.was = n; else delete p.was; markDirty(); });
     const untilBox = h('input', { type: 'datetime-local', value: toLocalInput(p.until) });
@@ -296,6 +349,7 @@ function priceEditor(arr, onChange = () => {}) {
     } }, [...new Set([...CURRENCIES, p.currency])].map((c) => h('option', { value: c, selected: c === p.currency ? 'selected' : null }, c === 'coins' ? 'Coins (from a wallet)' : c)));
     return h('div', {},
       h('div', { class: 'row' }, field('Currency', currency), field('Price', h('div', {}, amountBox, msg)), removeBtn(() => { remove(); onChange(); })),
+      note,
       p.currency === 'coins' ? field('Which wallet’s coins?', text(p, 'issuer', { type: 'url', placeholder: 'https://wallet.example' })) : null,
       h('details', {}, h('summary', { class: 'small' }, 'More: sale price, price for one country'),
         h('div', { class: 'row' }, field('Usual price (if on sale)', wasBox), field('Sale ends', untilBox), field('Only in country', text(p, 'region', { placeholder: 'e.g. IN', max: 2 }), '2-letter code, optional'))));
@@ -393,6 +447,7 @@ async function route() {
     await loadWs();
     drawChrome();
     window.scrollTo(0, 0);
+    feeCache = null; // ask the host again on each page
     if (parts[0] === 'profile') return viewProfile();
     if (parts[0] === 'publish') return viewPublish();
     if (parts[0] === 'novel' && parts[2] === 'entry') return await viewEntry(parts[1], parts[3]);
@@ -761,6 +816,13 @@ function novelMoney(proj, slug) {
     })) : h('p', { class: 'muted' }, 'No early-access chapters. To sell one, open the chapter and choose “Only paying readers for now”.'));
   };
   drawOverview();
+  const offerGuard = (o) => ({
+    info: feeInfo(slug),
+    what: o.type === 'tip' ? 'the smallest tip' : o.type === 'subscription' ? 'each renewal' : 'each purchase',
+    advice: () => (o.type === 'tip' ? 'A slightly higher smallest tip lets more of each thank-you reach you.'
+      : o.type === 'subscription' ? 'Fees come out of every renewal, so a monthly or yearly membership keeps more than a weekly one.'
+        : 'A higher price, covering more chapters, lets more of each payment reach you.'),
+  });
   const offerForm = (o, remove) => {
     const volumes = nv.volumes || [];
     const scope = o.entries ? 'entries' : o.volume ? 'volume' : 'all';
@@ -787,7 +849,7 @@ function novelMoney(proj, slug) {
         o.type === 'subscription' ? field('Renews every', select(o, 'period', [['week', 'week'], ['month', 'month'], ['year', 'year']])) : null,
         o.type === 'pass' ? field('Lasts', select(o, 'duration', DURATIONS)) : null,
         o.type === 'wait' ? field('One free chapter every', select(o, 'interval', DURATIONS)) : null),
-      o.type !== 'wait' ? field('Price', priceEditor(o.price, drawOverview)) : null,
+      o.type !== 'wait' ? field(o.type === 'tip' ? 'Smallest tip' : 'Price', priceEditor(o.price, drawOverview, offerGuard(o))) : null,
       o.type !== 'tip' ? field('What does it cover?', h('div', {}, scopeSelect, scopeBox)) : null,
       h('details', {}, h('summary', { class: 'small' }, 'More'),
         field('Description', text(o, 'description', { max: 2000 })),

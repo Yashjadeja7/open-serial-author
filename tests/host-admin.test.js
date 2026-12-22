@@ -156,3 +156,21 @@ test('plain words when something is wrong: bad key, unreachable host, novel not 
   assert.throws(() => HostAdmin.hostBase('https://me:pw@cartographers-fox.example/'), /Leave names and passwords out/);
   assert.equal(HostAdmin.adminUrl('https://h.example/x?y=1#z', 'sales', { novel: SELF }), `https://h.example/x/admin/api/sales?novel=${encodeURIComponent(SELF)}`);
 });
+
+test('fees for the price editors: the host’s own when it can be asked, typical ones otherwise', async () => {
+  const { req, host, saved } = setup();
+  assert.deepEqual((await req('GET', ['fees'])).json, { source: 'typical', why: 'no-key' });
+  saved.set('https://cartographers-fox.example/', KEY);
+  assert.deepEqual((await req('GET', ['fees'])).json, { source: 'typical', why: 'not-said' }, 'a host with no fees set');
+  host.data.overview.fees = { platform: { percent: 5 }, payment: { percent: 2.9, fixed: { USD: 30, INR: 'x', usd: 1 } }, minimum: { USD: 50 }, secret: 'not passed on' };
+  assert.deepEqual((await req('GET', ['fees'])).json, { source: 'host', fees: { platform: { percent: 5, fixed: {} }, payment: { percent: 2.9, fixed: { USD: 30 } }, minimum: { USD: 50 } } });
+  saved.set('https://cartographers-fox.example/', 'wrong-key-0123456789abcdef');
+  const wrong = (await req('GET', ['fees'])).json;
+  assert.equal(wrong.source, 'typical');
+  assert.equal(wrong.why, 'unreachable', 'a problem with the host never stops the price editor');
+  const { store, env } = setup('');
+  const p = store.getProject(SLUG);
+  delete p.host;
+  store.saveProject(p);
+  assert.deepEqual((await handle(env, { method: 'GET', parts: ['novels', SLUG, 'host', 'fees'], now: NOW })).json, { source: 'typical', why: 'no-host' });
+});

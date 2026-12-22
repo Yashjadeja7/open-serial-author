@@ -3,7 +3,7 @@
 // Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
-/* global md, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText,
+/* global md, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
    markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
@@ -415,6 +415,17 @@ async function viewEntry(slug, id) {
     const { ways, buyable } = waysFor(proj, e);
     fill(waysOut, buyable ? h('p', {}, h('strong', {}, 'Readers can: '), waysText(ways).join(' · ')) : h('p', { class: 'bad-text' }, 'Nobody can buy it yet. Give it a price here, or add a membership or other offer under “Selling”.'));
   };
+  // Small chapter prices: what card fees leave, and a one-tap bundle (app.js feeNote, bundleButton).
+  const otherWays = () => waysFor(proj, e).ways.filter((w) => w.offer && !['tip', 'wait'].includes(w.offer.type));
+  const chapterGuard = () => ({
+    info: feeInfo(slug),
+    what: 'this chapter',
+    advice: () => {
+      const others = otherWays();
+      return others.length ? `Readers can also get it with “${others[0].offer.title}”, so this price is only one way in.` : 'Readers usually buy cheap chapters in bundles or through a subscription; coins are coming later.';
+    },
+    action: () => (otherWays().length ? null : bundleButton(proj, slug, e, drawAccess)),
+  });
   const drawAccess = () => {
     if (isNotice) return;
     const locked = e.access === 'locked';
@@ -423,7 +434,7 @@ async function viewEntry(slug, id) {
       radio('acc', !locked, 'Everyone, for free', () => { e.access = 'free'; markDirty(); drawAccess(); }),
       radio('acc', locked, 'Only paying readers for now (early access)', () => { e.access = 'locked'; markDirty(); drawAccess(); }, 'Readers who pay (or wait) read it first. It can become free for everyone later.'),
       locked ? h('div', { class: 'indent' },
-        field('Price to buy just this chapter', priceEditor(e.price, drawWays), 'Optional if a membership or other offer covers it.'),
+        field('Price to buy just this chapter', priceEditor(e.price, drawWays, chapterGuard()), 'Optional if a membership or other offer covers it.'),
         field('Free for everyone from', h('input', { type: 'datetime-local', value: toLocalInput(e.free_on), oninput: (ev) => { if (ev.target.value) e.free_on = fromLocalInput(ev.target.value); else delete e.free_on; markDirty(); drawWays(); } }), 'Optional. When early access ends, it becomes free automatically next time you publish.'),
         h('details', {}, h('summary', { class: 'small' }, 'Membership level'), field('Lowest membership level that unlocks it', text(e, 'tier', { type: 'number', number: true, placeholder: '1', onchange: drawWays }), 'Only matters if you sell more than one membership level.')),
         waysOut) : null);

@@ -705,3 +705,61 @@ button.cal-day.on { border-color: var(--accent); background: var(--soft); }
   .plan-tiles .tile { padding: .7rem .75rem; }
   .plan-tiles .tile-value { font-size: 1.15rem; }
 }
+
+/* Glossary */
+.gloss-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; }
+.gloss-head h2 { margin: 0 0 .25rem; }
+.gloss-head .hint { margin: 0; max-width: 40rem; }
+.gloss-count { margin: .75rem 0 0; }
+.gloss-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; }
+.gloss-tools input[type=search] { flex: 1 1 14rem; width: auto; min-height: 44px; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
+.gloss-tools select { flex: 0 1 12rem; width: auto; }
+.gloss-list { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px solid var(--line); }
+.gloss-row { border-bottom: 1px solid var(--line); }
+button.gloss-open {
+  display: flex; align-items: center; gap: .8rem; width: 100%; min-height: 64px; padding: .6rem .25rem; border: 0; border-radius: 0;
+  background: transparent; color: var(--ink); font: inherit; text-align: left; justify-content: flex-start;
+}
+button.gloss-open:hover { filter: none; background: var(--bg); }
+.gloss-row.open > button.gloss-open { background: var(--soft); }
+.gloss-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--bg); border: 1px solid var(--line); }
+.gloss-initial { display: grid; place-items: center; font: 700 1.15rem/1 var(--read); color: var(--accent); background: var(--soft); border-color: transparent; }
+.gloss-initial.place { color: var(--ok); background: var(--ok-soft); }
+.gloss-initial.thing, .gloss-initial.group { color: var(--warn); background: var(--warn-soft); }
+.gloss-initial.term { color: var(--muted); background: var(--bg); border-color: var(--line); }
+.gloss-main { display: grid; gap: .1rem; flex: 1 1 auto; min-width: 0; }
+.gloss-name { font-size: 1rem; }
+.gloss-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gloss-standing { flex: 0 0 auto; }
+.gloss-editor { padding: .25rem .25rem 1rem; }
+.gloss-editor .hint { margin-top: .3rem; }
+.gloss-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 0 .75rem; }
+.gloss-warn { color: var(--warn); }
+.gloss-picture { margin-top: 1rem; }
+.gloss-picture .label { display: block; font-weight: 600; font-size: .92rem; margin-bottom: .4rem; }
+.gloss-pic-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem; }
+.gloss-pic-row > select { flex: 1 1 14rem; width: auto; }
+.gloss-pic { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.gloss-pic-words { flex: 1 1 16rem; }
+.gloss-pic-words label { margin-top: 0; }
+label.gloss-upload { margin: 0; cursor: pointer; min-height: 44px; }
+.gloss-related { border: 0; padding: 0; margin: 1rem 0 0; }
+.gloss-related legend { font-weight: 600; font-size: .92rem; padding: 0; margin-bottom: .4rem; }
+.gloss-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+button.toggle-chip { min-height: 36px; padding: .3rem .8rem; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; font-size: .86rem; }
+button.toggle-chip:hover { filter: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+button.toggle-chip.on { background: var(--soft); color: var(--accent); border-color: var(--accent); }
+button.toggle-chip.on::before { content: '✓ '; }
+button.toggle-chip.add { color: var(--accent); }
+.gloss-article { margin-top: 1rem; }
+.gloss-article summary { cursor: pointer; font-weight: 600; font-size: .92rem; color: var(--accent); min-height: 36px; display: flex; align-items: center; }
+.gloss-article textarea { font-family: var(--read); }
+.gloss-actions { display: flex; justify-content: space-between; gap: .5rem; margin-top: 1.25rem; }
+.gloss-suggest h2 { margin-top: 0; }
+@media (max-width: 640px) {
+  .gloss-head > button { width: 100%; }
+  .gloss-grid { grid-template-columns: 1fr; }
+  button.gloss-open { flex-wrap: wrap; gap: .4rem .7rem; }
+  .gloss-main { flex-basis: calc(100% - 60px); }
+  .gloss-standing { margin-left: calc(44px + .7rem); }
+}

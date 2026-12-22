@@ -122,6 +122,7 @@ test('publishing: cover, chapter pictures, avatar and the download copy carry no
     'cartographers-fox.example/chapters/images/bridge-map.svg',
     'cartographers-fox.example/chapters/images/photo.png',
     'cartographers-fox.example/cover.jpg',
+    'cartographers-fox.example/images/bridge-map.svg', // the glossary's picture of Seven Bridges
     'rheacastell.example/avatar.webp',
   ]);
   for (const [k, v] of pictures) assert.ok(!hasSecret(v), k);

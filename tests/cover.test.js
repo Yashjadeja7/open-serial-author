@@ -75,6 +75,68 @@ test('text fitting: inside the edges, within the line limit, words kept whole wh
   assert.ok(Covers.widthOf('abcdefghijklmnopqrstuvwxyz', { size: 100, family: 'serif' }) >= 1350, 'Georgia’s alphabet is about 1300 wide at 100px');
 });
 
+// What the coordinator saw in Chromium: overflow, spaced-out joined scripts, right-to-left titles
+// laid out from the left, tiny Chinese and Japanese, and long words broken without a hyphen.
+const HARD = [
+  ['A Very Long Title About the Cartographer Who Mapped the Sea of Unremembered Things', 'J. Q. Haldane'],
+  ['The Pneumonoultramicroscopicsilicovolcanoconiosis Affair and Other Stories of the Long Night', 'Dr. Wilhelmina Featherstonehaugh-Montgomery'],
+  ['Supercalifragilisticexpialidocious', 'Mira Okafor'],
+  ['The Weaver of Rain', 'अनन्या'],
+  ['حكايات المدينة القديمة', 'ليلى حسن'],
+  ['星の海を渡る者たちの長い長い物語', '佐藤 花子'],
+  ['ฝนตกที่บางกอก', 'สมชาย ใจดี'],
+  ['Ночной город и его тайны', 'Анна Ковалёва'],
+  ['W'.repeat(80), 'M'.repeat(60)],
+];
+const unbreak = (lines) => lines.map((l, i) => (i < lines.length - 1 && /\p{L}-$/u.test(l) && /^\p{L}/u.test(lines[i + 1]) ? l.slice(0, -1) : `${l} `)).join('').replace(/\s+/g, '');
+
+test('long and non-Latin titles: every line inside its box, nothing dropped, spacing and direction right', () => {
+  for (const [title, author] of HARD) {
+    for (const { id: style } of Covers.STYLES) {
+      const lines = Covers.layout({ title, author, style, seed: 2, palette: 'dusk' });
+      const what = `${style}: ${title}`;
+      for (const l of lines) {
+        assert.ok(Covers.widthOf(l.text, l) <= l.max + 0.5, `${what}: “${l.text}” at ${l.size}px is ${Math.round(Covers.widthOf(l.text, l))} wide, the box ${l.max}`);
+        // And inside the cover itself, wherever it is anchored.
+        const w = Covers.widthOf(l.text, l);
+        const left = l.where === 'middle' ? l.x - w / 2 : l.where === 'right' ? l.x - w : l.x;
+        assert.ok(left >= 100 && left + w <= Covers.W - 100, `${what}: “${l.text}” on the cover`);
+        assert.ok(l.y > 0 && l.y < Covers.H - 60, `${what}: “${l.text}” within the height`);
+      }
+      // Every letter of the title and the name is drawn (in capitals where the style uses them).
+      const strip = (s) => s.replace(/\s+/g, '').toLowerCase();
+      const drawn = strip(unbreak(lines.map((l) => l.text))).toLowerCase();
+      assert.ok(drawn.includes(strip(title)), `${what}: the whole title is drawn (${drawn})`);
+      assert.ok(drawn.includes(strip(author)), `${what}: the whole name is drawn`);
+      const svg = Covers.render({ title, author, style, seed: 2, palette: 'dusk' });
+      // Letter spacing only for Latin, Greek and Cyrillic; joined scripts and CJK keep their own.
+      for (const m of svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)) {
+        if (/[^\P{L}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u.test(m[1])) assert.doesNotMatch(m[0], /letter-spacing/, `${what}: “${m[1]}” is not spaced out`);
+      }
+      assert.doesNotMatch(svg, /…/, `${what}: nothing cut short`);
+    }
+  }
+  // Japanese is about as large as a Latin title of the same length on the line, not a third of it.
+  const ja = Covers.layout({ title: '星の海を渡る者たちの長い長い物語', style: 'typographic' })[0];
+  const en = Covers.layout({ title: 'The Sea of Stars', style: 'typographic' })[0];
+  assert.ok(ja.size >= en.size * 0.8, `Japanese at ${ja.size}px, English at ${en.size}px`);
+  assert.deepEqual(Covers.tokenize('長い物語。「星」').map((t) => t.t), ['長', 'い', '物', '語。', '「星」'], 'CJK breaks between characters, not before 。 or after 「');
+  // A word longer than a line is broken once, with a hyphen, at a readable size.
+  for (const { id: style } of Covers.STYLES) {
+    const [a, b] = Covers.layout({ title: 'Supercalifragilisticexpialidocious', style });
+    assert.match(a.text, /\p{L}-$/u, `${style}: hyphen at the break`);
+    assert.match(b.text, /^\p{L}+$/u, `${style}: the rest of the word on the next line`);
+    assert.ok(a.size >= 60, `${style}: still large (${a.size}px)`);
+  }
+  // Right-to-left titles start on the right; their accent bar moves with them; centred styles stay centred.
+  const ar = Covers.layout({ title: 'حكايات المدينة القديمة', author: 'J. Q. Haldane', style: 'typographic' });
+  assert.ok(ar.every((l) => l.where === 'right'));
+  const arSvg = Covers.render({ title: 'حكايات المدينة القديمة', style: 'typographic' });
+  assert.match(arSvg, /<text x="1420"[^>]*direction="rtl" text-anchor="start"/);
+  assert.match(arSvg, /<rect x="1220" y="\d+" width="200" height="22"/, 'the accent bar is on the right');
+  assert.ok(Covers.layout({ title: 'حكايات المدينة القديمة', style: 'minimal' }).every((l) => l.where === 'middle'));
+});
+
 test('words are escaped, colours checked, and the description says what the cover shows', () => {
   const svg = Covers.render({ title: '<script>alert(1)</script> & “Fox”', author: 'A "B" <C>', colors: { bg: 'red;stroke:url(x)', ink: '#ABCDEF' } });
   assert.ok(!svg.includes('<script>'));

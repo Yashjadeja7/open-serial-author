@@ -7,10 +7,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: open-serial-author
-      - uses: actions/checkout@v4
-        with:
-          repository: Yashjadeja7/open-serial
-          path: Web novel
+      # The standard at the same branch name when one exists (changes made together are tested
+      # together), otherwise its default branch.
+      - name: Check out the standard
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/Yashjadeja7/open-serial "$BRANCH" > /dev/null; then
+            git clone --depth 1 --branch "$BRANCH" https://github.com/Yashjadeja7/open-serial "Web novel"
+          else
+            git clone --depth 1 https://github.com/Yashjadeja7/open-serial "Web novel"
+          fi
+          git -C "Web novel" log --oneline -1
       - uses: actions/setup-node@v4
         with:
           node-version: 22

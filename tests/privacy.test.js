@@ -122,6 +122,7 @@ test('publishing: cover, chapter pictures, avatar and the download copy carry no
     'cartographers-fox.example/chapters/images/bridge-map.svg',
     'cartographers-fox.example/chapters/images/photo.png',
     'cartographers-fox.example/cover.jpg',
+    'cartographers-fox.example/images/bridge-map.svg', // the glossary's picture of Seven Bridges
     'rheacastell.example/avatar.webp',
   ]);
   for (const [k, v] of pictures) assert.ok(!hasSecret(v), k);
@@ -185,4 +186,54 @@ test('licence and rights contact mistakes are explained', async () => {
   const msgs = (await prepare(store, { now: NOW, keysDir })).problems.filter((x) => x.level === 'error').map((x) => x.message).join('\n');
   assert.match(msgs, /your own licence/);
   assert.match(msgs, /email address or a web page/);
+});
+
+test('SVG: code and links to elsewhere are refused, plain drawings and gradients pass', () => {
+  const wrap = (inner, extra = '') => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${extra}>${inner}</svg>`);
+  const refused = [
+    '<script>alert(1)</script>',
+    '<svg:script>alert(1)</svg:script>',
+    '<rect width="1" height="1" onload="alert(1)"/>',
+    '<rect width="1" height="1"\nONclick = "alert(1)"/>',
+    '<foreignObject><iframe src="https://evil.test"></iframe></foreignObject>',
+    '<a href="javascript:alert(1)"><rect width="1" height="1"/></a>',
+    '<a xlink:href="&#106;avascript:alert(1)"><rect width="1" height="1"/></a>',
+    '<image href="https://tracker.test/p.png" width="1" height="1"/>',
+    '<image xlink:href="//tracker.test/p.png" width="1" height="1"/>',
+    '<use href="other.svg#x"/>',
+    '<a><set attributeName="href" to="javascript:alert(1)"/></a>',
+    '<style>@import "https://evil.test/x.css";</style>',
+    '<rect width="1" height="1" style="fill:url(https://tracker.test/p.png)"/>',
+    '<image href="data:text/html,hi" width="1" height="1"/>',
+  ];
+  for (const inner of refused) {
+    const r = cleanSvg(wrap(inner));
+    assert.equal(r.unsupported, true, `should refuse: ${inner}`);
+    assert.match(r.reason, /contains/);
+  }
+  assert.equal(cleanSvg(Buffer.from('<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>')).unsupported, true);
+  const fine = [
+    '<defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><rect width="1" height="1" fill="url(#g)"/>',
+    '<rect width="1" height="1" style="fill: url( \'#g\' )"/>',
+    '<use href="#g"/><use xlink:href="#g"/>',
+    '<image href="data:image/png;base64,iVBORw0KGgo=" width="1" height="1"/>',
+    '<text x="1" y="1">Once upon a time, one = two</text>',
+  ];
+  for (const inner of fine) assert.ok(!cleanSvg(wrap(inner)).unsupported, `should pass: ${inner}`);
+});
+
+test('SVG: every cover the cover maker draws, and every example SVG, passes the check', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const covers = require('../lib/cover.js');
+  for (const style of covers.STYLES.map((s) => s.id)) {
+    for (const palette of covers.PALETTES.map((p) => p.id)) {
+      const r = cleanSvg(Buffer.from(covers.render({ title: 'Title', subtitle: 'Sub', author: 'Name', style, palette, seed: 3 })));
+      assert.ok(!r.unsupported, `${style}/${palette}: ${r.reason}`);
+    }
+  }
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const svgs = walk(path.join(__dirname, '..', 'examples')).filter((f) => f.endsWith('.svg'));
+  assert.ok(svgs.length >= 5);
+  for (const f of svgs) assert.ok(!cleanSvg(fs.readFileSync(f)).unsupported, `${path.relative(path.join(__dirname, '..'), f)}: ${cleanSvg(fs.readFileSync(f)).reason}`);
 });

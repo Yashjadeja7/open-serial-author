@@ -209,5 +209,87 @@
       "access": "free"
     }
   ],
+  "glossary": [
+    {
+      "id": "wren",
+      "name": "Wren",
+      "type": "character",
+      "description": "Twelve years old, from the city of Seven Bridges. She carries a blank map that only draws the places that are real.",
+      "first_appears": "the-map-with-no-ink",
+      "related": [
+        "the-fox",
+        "seven-bridges"
+      ],
+      "article_text": "# Wren\n\nWren is twelve. Her map was blank when she got it, and it only ever draws the places that are real, which is how she knows the bridges are really gone.\n\nShe writes down everything she knows, because she has noticed that other people forget.\n"
+    },
+    {
+      "id": "the-fox",
+      "name": "The fox",
+      "type": "character",
+      "description": "Follows Wren everywhere, seems to know what is going on, and won't explain itself.",
+      "first_appears": "the-map-with-no-ink",
+      "related": [
+        "wren"
+      ]
+    },
+    {
+      "id": "seven-bridges",
+      "name": "Seven Bridges",
+      "type": "place",
+      "description": "The city where the story happens, on a river crossed by bridges that have started to disappear.",
+      "first_appears": "the-map-with-no-ink",
+      "image": "images/bridge-map.svg",
+      "image_alt": "A pale map of a river crossed by four bridges. Two are drawn in solid lines; two are dotted, with a question mark above them."
+    },
+    {
+      "id": "lantern-street-bridge",
+      "name": "The Lantern Street Bridge",
+      "type": "place",
+      "aliases": [
+        "the bridge on Lantern Street"
+      ],
+      "description": "The first bridge to disappear. Almost no one remembers it was ever there.",
+      "first_appears": "the-map-with-no-ink",
+      "related": [
+        "seven-bridges"
+      ]
+    },
+    {
+      "id": "mr-pell",
+      "name": "Mr Pell",
+      "type": "character",
+      "aliases": [
+        "Pell"
+      ],
+      "description": "A tram driver who walks with Wren to the toll keeper's bridge.",
+      "first_appears": "the-toll-keeper",
+      "related": [
+        "the-toll-keeper"
+      ]
+    },
+    {
+      "id": "the-toll-keeper",
+      "name": "The toll keeper",
+      "type": "character",
+      "description": "Small, very old, with a long grey plait and thick spectacles. The toll for his bridge is one question.",
+      "first_appears": "the-toll-keeper",
+      "related": [
+        "mr-pell"
+      ]
+    },
+    {
+      "id": "cartographers-guild",
+      "name": "The Cartographers' Guild",
+      "type": "group",
+      "aliases": [
+        "the Guild"
+      ],
+      "description": "The mapmakers of Seven Bridges. Only five members are left, all of them old.",
+      "first_appears": "the-cartographers-guild",
+      "related": [
+        "wren"
+      ]
+    }
+  ],
   "retiredIds": []
 }

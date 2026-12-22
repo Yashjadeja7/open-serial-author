@@ -24,6 +24,32 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
+// Small line icons (24x24, drawn with the text colour), for toolbars.
+const ICONS = {
+  heading: 'M6 4v16M18 4v16M6 12h12',
+  scene: 'M3 12h5M16 12h5M12 8.5l3.5 3.5-3.5 3.5-3.5-3.5z',
+  letter: 'M5 5v14M9 7h10M9 12h10M9 17h6',
+  picture: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 16l5-5 5 5M14 14l2-2 5 5M15.5 8.5h.01',
+  find: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  tidy: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
+  history: 'M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4.5h4.5M12 7.5V12l3 2',
+  focus: 'M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3',
+  typewriter: 'M4 7h16M4 12h16M4 17h10',
+  replace: 'M4 7h11l-3-3M15 7l-3 3M20 17H9l3 3M9 17l3-3',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  close: 'M6 6l12 12M18 6L6 18',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
 // Replace an element's contents, skipping empty pieces (the DOM would print "null").
 function fill(el, ...kids) {
   el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
@@ -66,13 +92,38 @@ function toast(msg) {
 }
 const fail = (e) => { console.error(e); toast(e.message || String(e)); };
 
+// Listeners that belong to one page (keyboard shortcuts and the like), removed when the page changes.
+let pageListeners = [];
+function onPage(target, type, fn, opts) {
+  target.addEventListener(type, fn, opts);
+  pageListeners.push(() => target.removeEventListener(type, fn, opts));
+}
+
+// A dialog over the page: the browser's own <dialog>, so Esc closes it and focus stays inside.
+// actions: buttons for the bottom row. Returns the dialog; it removes itself when closed.
+let dialogCount = 0;
+function modal(title, body, actions = [], opts = {}) {
+  const id = `dlg${++dialogCount}`;
+  const dlg = h('dialog', { class: `modal ${opts.wide ? 'wide' : ''}`, 'aria-labelledby': id },
+    h('div', { class: 'modal-head' }, h('h2', { id }, title), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close', onclick: () => dlg.close() }, h('span', { 'aria-hidden': 'true', class: 'close-x' }, '×'))),
+    h('div', { class: 'modal-body', tabindex: '-1', autofocus: true }, body),
+    actions.length ? h('div', { class: 'modal-foot' }, actions) : null);
+  dlg.addEventListener('close', () => { dlg.remove(); if (opts.onclose) opts.onclose(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // a click outside it
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+
 // ---------- autosave ----------
 // Each page sets `saver`. Any change calls markDirty(); a second later the page saves itself.
 let saver = null;
 let dirty = false;
 let changeCount = 0;
 let saveTimer = null;
-const setStatus = (t, cls = '') => document.querySelectorAll('.save-status').forEach((s) => { s.textContent = t; s.className = `save-status hint ${cls}`; });
+// The status reads "All changes saved ✓"; narrow bars show a short version ("Saved ✓").
+const savedText = (t, short = t) => [h('span', { class: 'long' }, t), h('span', { class: 'short', 'aria-hidden': 'true' }, short)];
+const setStatus = (t, cls = '', short) => document.querySelectorAll('.save-status').forEach((s) => { fill(s, savedText(t, short)); s.className = `save-status hint ${cls}`; });
 function markDirty() {
   dirty = true;
   changeCount++;
@@ -86,14 +137,14 @@ async function flush() {
   const at = changeCount;
   try {
     await saver();
-    if (changeCount === at) { dirty = false; setStatus('All changes saved ✓', 'ok'); }
+    if (changeCount === at) { dirty = false; setStatus('All changes saved ✓', 'ok', 'Saved ✓'); }
     return true;
   } catch (e) {
-    setStatus(`Not saved: ${e.message}`, 'bad');
+    setStatus(`Not saved: ${e.message}`, 'bad', 'Not saved');
     return false;
   }
 }
-const saveStatus = () => h('span', { class: 'save-status hint ok', role: 'status' }, 'All changes saved ✓');
+const saveStatus = () => h('span', { class: 'save-status hint ok', role: 'status' }, savedText('All changes saved ✓', 'Saved ✓'));
 window.addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.preventDefault(); } });
 document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } });
 
@@ -114,6 +165,8 @@ function fromLocalInput(v) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00${offsetText(d)}`;
 }
 const nowLocal = () => fromLocalInput(toLocalInput(new Date().toISOString()));
+// Today on this device's calendar, as YYYY-MM-DD (the writing journal counts the author's own days).
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const isFuture = (iso) => iso && Date.parse(iso) > Date.now();
 const fileToBase64 = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(file); });
@@ -221,16 +274,69 @@ function linksEditor(arr) {
     removeBtn(remove)), () => ({ type: 'website', title: '', url: '' }), '+ Add a link');
 }
 
+// Small prices: what card fees leave of them (lib/fees.js, monetization 4.7). The fees are the author's
+// own host's when it can be asked, else typical ones, labelled so. Asked once per page; a warning
+// never stops the author saving a price.
+let feeCache = null;
+function feeInfo(slug) {
+  if (!feeCache || feeCache.slug !== slug) feeCache = { slug, info: api('GET', `api/novels/${slug}/host/fees`).catch(() => ({ source: 'typical', why: 'unreachable' })) };
+  return feeCache.info;
+}
+function feeNote(p, info, guard) {
+  if (!p.amount || p.currency === 'coins') return null;
+  const c = Fees.check(p.amount, p.currency, info.source === 'host' ? info.fees : null);
+  if (!c) return null;
+  const m = (n) => Money.label({ currency: p.currency, amount: n });
+  const rate = `${c.fixed ? `${m(c.fixed)} + ` : ''}${c.percent}%`;
+  const lead = c.typical ? `Card fees typically take about ${rate} per payment` : `Your host and its payment service take about ${rate} per payment`;
+  const said = c.belowMinimum ? `Your host doesn’t take payments under ${m(c.minimum)}, so readers can’t pay ${m(c.gross)} for ${guard.what} there.`
+    : c.net <= 0 ? `${lead}, so you’d receive ${m(0)} for ${guard.what}.`
+    : `${lead}, so you’d receive about ${m(c.net)} of ${m(c.gross)} for ${guard.what}.`;
+  return h('div', { class: `fee-note ${c.level}` },
+    h('p', {}, h('span', { class: 'fee-icon', 'aria-hidden': 'true' }, c.level === 'bad' ? '!' : 'i'), h('span', {}, said, ' ', guard.advice ? guard.advice() : '')),
+    guard.action ? guard.action() : null,
+    c.typical && info.source !== 'host' && info.why !== 'no-host' ? h('p', { class: 'small muted' }, info.why === 'no-key' ? 'These are typical card fees. Add your host’s admin key under Readers & money to see its own.' : 'These are typical card fees: your host didn’t say its own.') : null);
+}
+// One tap: sell the novel's early-access chapters together, for less than one by one.
+function bundleButton(proj, slug, e, onDone) {
+  const locked = proj.entries.filter((x) => x.type !== 'notice' && x.access === 'locked').sort((a, b) => a.number - b.number);
+  if (locked.length < 2) return h('a', { class: 'button plain small', href: `#/novel/${slug}/money` }, 'Set up a bundle or membership');
+  return h('button', { type: 'button', class: 'plain small', onclick: () => {
+    const nv = proj.novel;
+    nv.offers = nv.offers || [];
+    let id = 'bundle';
+    for (let i = 2; nv.offers.some((o) => o.id === id); i++) id = `bundle-${i}`;
+    const price = (e.price || []).filter((p) => p.amount && p.currency !== 'coins').map((p) => {
+      const sum = locked.reduce((n, x) => n + ((x.price || []).find((q) => q.currency === p.currency && q.amount) || p).amount, 0);
+      const step = 10 ** Math.max(0, Money.decimals(p.currency) - 1);
+      return { currency: p.currency, amount: Math.max(p.amount, Math.round((sum * 0.8) / step) * step) };
+    });
+    const title = `Early access: ${locked.length} chapters`;
+    nv.offers.push({ id, type: 'bundle', title, entries: locked.map((x) => x.id), price });
+    markDirty();
+    onDone();
+    toast(`Added “${title}” for ${price.map(Money.label).join(' or ')} (20% off one by one). Change it under Selling.`);
+  } }, `Sell the ${locked.length} early-access chapters as a bundle`);
+}
+
 // Prices: stored in smallest units (monetization 4.1), typed and shown as normal money.
-function priceEditor(arr, onChange = () => {}) {
+// guard (optional): { info: feeInfo(slug), what: 'this chapter', advice(), action() } for the small-price note.
+function priceEditor(arr, onChange = () => {}, guard = null) {
   return listEditor(arr, (p, remove, redraw) => {
+    const note = h('div', { class: 'fee-slot', 'aria-live': 'polite' });
+    const drawNote = () => {
+      if (!guard) return;
+      const amount = p.amount;
+      guard.info.then((info) => { if (p.amount === amount) fill(note, feeNote(p, info, guard)); });
+    };
     const amountBox = h('input', { type: 'text', inputmode: 'decimal', value: p.amount ? Money.fromSmallest(p.currency, p.amount) : '', placeholder: '0.00' });
     const msg = h('div', { class: 'hint' }, p.amount ? Money.label(p) : '');
     amountBox.addEventListener('input', () => {
       const n = Money.toSmallest(p.currency, amountBox.value);
       if (n) { p.amount = n; msg.textContent = Money.label(p); } else { delete p.amount; msg.textContent = amountBox.value ? `That isn’t an amount in ${p.currency}` : ''; }
-      markDirty(); onChange();
+      markDirty(); onChange(); drawNote();
     });
+    drawNote();
     const wasBox = h('input', { type: 'text', inputmode: 'decimal', value: p.was ? Money.fromSmallest(p.currency, p.was) : '', placeholder: 'usual price' });
     wasBox.addEventListener('input', () => { const n = Money.toSmallest(p.currency, wasBox.value); if (n) p.was = n; else delete p.was; markDirty(); });
     const untilBox = h('input', { type: 'datetime-local', value: toLocalInput(p.until) });
@@ -243,6 +349,7 @@ function priceEditor(arr, onChange = () => {}) {
     } }, [...new Set([...CURRENCIES, p.currency])].map((c) => h('option', { value: c, selected: c === p.currency ? 'selected' : null }, c === 'coins' ? 'Coins (from a wallet)' : c)));
     return h('div', {},
       h('div', { class: 'row' }, field('Currency', currency), field('Price', h('div', {}, amountBox, msg)), removeBtn(() => { remove(); onChange(); })),
+      note,
       p.currency === 'coins' ? field('Which wallet’s coins?', text(p, 'issuer', { type: 'url', placeholder: 'https://wallet.example' })) : null,
       h('details', {}, h('summary', { class: 'small' }, 'More: sale price, price for one country'),
         h('div', { class: 'row' }, field('Usual price (if on sale)', wasBox), field('Sale ends', untilBox), field('Only in country', text(p, 'region', { placeholder: 'e.g. IN', max: 2 }), '2-letter code, optional'))));
@@ -256,6 +363,40 @@ let lastResult = null; // last check/publish result
 
 async function loadWs() { ws = await api('GET', 'api/workspace'); return ws; }
 const isWeb = () => ws && ws.mode === 'browser';
+
+// ---------- Serial Reader (lib/reader-link.js) ----------
+// Its address comes from config.json (web version) or READER_APP_URL (computer version).
+const readerApp = () => (ws && ws.readerApp) || ReaderLink.DEFAULT_READER_APP_URL;
+const base64Buffer = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+
+// "Preview in Serial Reader": open the reader app in a new window and hand it this novel's download copy,
+// built from what is saved now. Must be called straight from a click, or browsers block the window.
+function previewInReader(slug) {
+  let built = null;
+  toast('Opening Serial Reader…');
+  ReaderLink.previewInReader({
+    app: readerApp(),
+    open: (url) => window.open(url, '_blank'),
+    listen: (fn) => { window.addEventListener('message', fn); return () => window.removeEventListener('message', fn); },
+    later: (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); },
+    bundle: async () => {
+      await flush();
+      built = await api('POST', `api/novels/${slug}/preview-bundle`, {});
+      return { name: built.name, bytes: base64Buffer(built.data) };
+    },
+    done: ({ ok, message, sent }) => {
+      const later = built && built.problemCount ? ` Before you publish, fix ${built.problemCount === 1 ? 'one problem' : `${built.problemCount} problems`} (see Publish).` : '';
+      const empty = built && !built.released ? ' No chapters are out yet, so it shows only the novel’s details.' : '';
+      toast(message + (ok || sent ? empty + later : ''));
+    },
+  });
+}
+const readerButton = (slug, label = 'Preview in Serial Reader') => h('button', { type: 'button', class: 'plain shrink', title: 'See it as readers will, in the Serial Reader app. Nothing is uploaded.', onclick: () => previewInReader(slug) }, label);
+// For a novel at a real web address: open it in Serial Reader (works once its files are uploaded there).
+function openInReader(address) {
+  const link = ReaderLink.liveNovelLink(address);
+  return link ? h('p', { class: 'small muted live-link' }, h('a', { href: ReaderLink.openUrl(readerApp(), link), target: '_blank', rel: 'noopener' }, 'Open in Serial Reader ↗'), ' — works once your files are uploaded to ', new URL(link).host, '.') : null;
+}
 
 // The tablet menu (a drawer) and the web version's banner.
 const menuButton = document.getElementById('menu-button');
@@ -279,13 +420,18 @@ function drawChrome() {
         try { await api('POST', 'api/reset', {}); location.hash = '#/'; route(); } catch (e) { fail(e); }
       } }, 'Start over') : null)
     : null);
-  fill(document.getElementById('sidebar-foot'), isWeb() ? 'Web version · saved in this browser' : `Saved on this computer`);
+  fill(document.getElementById('sidebar-foot'),
+    h('div', {}, h('a', { class: 'reader-link', href: readerApp(), target: '_blank', rel: 'noopener' }, 'Serial Reader ↗'), ' — where readers read'),
+    h('div', {}, isWeb() ? 'Web version · saved in this browser' : 'Saved on this computer'));
 }
 
 async function route() {
   if (dirty) await flush(); // leaving a page saves it first
   saver = null;
   dirty = false;
+  for (const off of pageListeners) off();
+  pageListeners = [];
+  document.body.classList.remove('focus-mode');
   setMenu(false);
   forgetPictures();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -301,9 +447,13 @@ async function route() {
     await loadWs();
     drawChrome();
     window.scrollTo(0, 0);
+    feeCache = null; // ask the host again on each page
     if (parts[0] === 'profile') return viewProfile();
     if (parts[0] === 'publish') return viewPublish();
     if (parts[0] === 'novel' && parts[2] === 'entry') return await viewEntry(parts[1], parts[3]);
+    if (parts[0] === 'novel' && parts[2] === 'find') return await viewFind(parts[1]);
+    if (parts[0] === 'novel' && parts[2] === 'import') return await viewImport(parts[1]);
+    if (parts[0] === 'import') return await viewImport(null);
     if (parts[0] === 'novel') return await viewNovel(parts[1], parts[2] || 'chapters');
     return viewHome();
   } catch (e) {
@@ -357,7 +507,7 @@ async function viewHome() {
       h('div', { class: 'example-grid' }, examples.map((x) => h('button', { class: 'example-card', onclick: async () => {
         try { await api('POST', 'api/example', { name: x.name }); toast(`Opened “${x.title}”`); route(); } catch (e) { fail(e); }
       } }, h('strong', {}, x.title), h('span', { class: 'small' }, x.blurb), h('span', { class: 'small muted' }, x.novels.join(' · '))))),
-      h('p', { class: 'muted small', style: 'margin-top:1.5rem' }, isWeb() ? 'Your work is kept in this browser.' : `Your work is kept on this computer, in ${ws.dir}`));
+      h('p', { class: 'muted small', style: 'margin-top:1.5rem' }, isWeb() ? 'Your work is kept in this browser.' : `Your work is kept on this computer, in ${ws.dir}`, ' · ', h('a', { href: readerApp(), target: '_blank', rel: 'noopener' }, 'See the Serial Reader app ↗')));
     return;
   }
   const a = ws.author || {};
@@ -381,12 +531,15 @@ async function viewHome() {
     ws.key.has && !ws.key.example && !ws.key.backedUp ? h('div', { class: 'notice bad' }, 'Your seal isn’t backed up yet. ', h('a', { href: '#/profile' }, 'Back it up now'), ' — it only takes a minute.') : null,
     ws.key.example ? h('div', { class: 'notice warn' }, 'This example uses a practice seal that anyone can copy. ', h('a', { href: '#/profile' }, 'Make your own'), ' before you publish for real.') : null,
     gettingStarted(),
+    ws.novels.length ? writingPanel() : null,
     h('h2', {}, 'My novels'),
     ws.novels.length
       ? h('div', { class: 'novel-grid' }, ws.novels.map(card),
-        h('div', { class: 'novel-card new-card' }, h('strong', {}, 'Start another novel'), title, h('button', { onclick: create }, 'Create')))
+        h('div', { class: 'novel-card new-card' }, h('strong', {}, 'Start another novel'), title, h('button', { onclick: create }, 'Create'),
+          h('a', { class: 'small', href: '#/import' }, 'Or import a manuscript (Word, EPUB, text)')))
       : emptyState('📖', 'Your first novel starts here', 'Give it a title. You can change everything later, and nothing is published until you say so.',
-        h('div', { class: 'row', style: 'max-width:28rem;margin:0 auto' }, title, h('button', { class: 'shrink', onclick: create }, 'Create'))));
+        h('div', {}, h('div', { class: 'row', style: 'max-width:28rem;margin:0 auto' }, title, h('button', { class: 'shrink', onclick: create }, 'Create')),
+          h('p', { class: 'small', style: 'margin-top:.75rem' }, 'Already written some? ', h('a', { href: '#/import' }, 'Import a manuscript'), ' from Word, an e-book or a text file.'))));
 }
 
 // ---------- profile and seal ----------
@@ -494,14 +647,18 @@ async function viewNovel(slug, tab) {
     const saved = await api('PUT', `api/novels/${slug}`, proj);
     proj.retiredIds = saved.retiredIds;
   };
-  const tabs = [['chapters', 'Chapters'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['copies', 'Keeping it safe']];
-  const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
+  const tabs = [['chapters', 'Chapters'], ['plan', 'Schedule'], ['glossary', 'Glossary'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['readers', 'Readers & money'], ['copies', 'Keeping it safe']];
+  const body = tab === 'plan' ? novelSchedule(proj, data, slug) : tab === 'glossary' ? novelGlossary(proj, data, slug) : tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   fill($app,
     h('div', { class: 'crumb' }, h('a', { href: '#/' }, '← My novels')),
-    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…')),
+    h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('div', { class: 'head-actions' }, readerButton(slug), ebookButton(proj, slug), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…'))),
+    openInReader(nv.address),
     h('nav', { class: 'tabs', 'aria-label': 'Parts of this novel' }, tabs.map(([t, l]) => h('a', { href: `#/novel/${slug}/${t}`, class: t === tab ? 'on' : '', 'aria-current': t === tab ? 'page' : null }, l))),
     body,
     h('div', { class: 'sticky-actions' }, saveStatus()));
+  // On a phone the tabs scroll sideways: keep the open one in view.
+  const on = $app.querySelector('.tabs .on');
+  if (on && on.offsetLeft + on.offsetWidth > on.parentElement.clientWidth) on.parentElement.scrollLeft = on.offsetLeft - 16;
 }
 
 function statusText(e) {
@@ -534,7 +691,9 @@ function novelChapters(proj, data, slug) {
     h('div', { class: 'actions-row' },
       h('button', { onclick: add('chapter') }, '+ New chapter'),
       h('button', { class: 'plain', onclick: add('extra') }, '+ Side story'),
-      h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers')),
+      h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers'),
+      h('a', { class: 'button plain', href: `#/novel/${slug}/import` }, 'Import…'),
+      h('a', { class: 'button plain push-end', href: `#/novel/${slug}/find` }, icon('find'), 'Find and replace')),
     story.length
       ? h('section', { class: 'panel' }, h('h2', {}, 'Story'), h('ul', { class: 'entries' }, story.map(row)))
       : emptyState('✍️', 'No chapters yet', 'Start your first chapter. It stays a private draft until you choose to publish it.', h('button', { onclick: add('chapter') }, 'Write chapter 1')),
@@ -564,6 +723,7 @@ function novelDetails(proj, slug) {
         nv.cover ? picture(`api/novels/${slug}/files/${nv.cover}?t=${Date.now()}`, { class: 'shrink cover-preview', alt: '' }) : null,
         h('div', {},
           field(nv.cover ? 'Choose a different cover' : 'Choose a cover picture', coverInput, 'A picture file under 2 MB.'),
+          h('div', { class: 'cover-make-row' }, h('span', { class: 'hint' }, nv.cover ? 'Or design a new one here, from your title:' : 'No picture? Design one here, from your title:'), coverMakerButton(proj, slug)),
           nv.cover ? field('Describe the cover in words', text(nv, 'cover_alt', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “A white lighthouse on a dark marsh at night”' }), 'Needed: read aloud to readers who can’t see it.') : null))),
     h('div', { class: 'panel' }, h('h2', {}, 'Who is it for?'),
       field('Age rating', select(nv, 'rating', RATINGS)),
@@ -657,6 +817,13 @@ function novelMoney(proj, slug) {
     })) : h('p', { class: 'muted' }, 'No early-access chapters. To sell one, open the chapter and choose “Only paying readers for now”.'));
   };
   drawOverview();
+  const offerGuard = (o) => ({
+    info: feeInfo(slug),
+    what: o.type === 'tip' ? 'the smallest tip' : o.type === 'subscription' ? 'each renewal' : 'each purchase',
+    advice: () => (o.type === 'tip' ? 'A slightly higher smallest tip lets more of each thank-you reach you.'
+      : o.type === 'subscription' ? 'Fees come out of every renewal, so a monthly or yearly membership keeps more than a weekly one.'
+        : 'A higher price, covering more chapters, lets more of each payment reach you.'),
+  });
   const offerForm = (o, remove) => {
     const volumes = nv.volumes || [];
     const scope = o.entries ? 'entries' : o.volume ? 'volume' : 'all';
@@ -683,7 +850,7 @@ function novelMoney(proj, slug) {
         o.type === 'subscription' ? field('Renews every', select(o, 'period', [['week', 'week'], ['month', 'month'], ['year', 'year']])) : null,
         o.type === 'pass' ? field('Lasts', select(o, 'duration', DURATIONS)) : null,
         o.type === 'wait' ? field('One free chapter every', select(o, 'interval', DURATIONS)) : null),
-      o.type !== 'wait' ? field('Price', priceEditor(o.price, drawOverview)) : null,
+      o.type !== 'wait' ? field(o.type === 'tip' ? 'Smallest tip' : 'Price', priceEditor(o.price, drawOverview, offerGuard(o))) : null,
       o.type !== 'tip' ? field('What does it cover?', h('div', {}, scopeSelect, scopeBox)) : null,
       h('details', {}, h('summary', { class: 'small' }, 'More'),
         field('Description', text(o, 'description', { max: 2000 })),
@@ -705,12 +872,14 @@ function novelMoney(proj, slug) {
   drawOffers();
   const connectPage = text(nv.connect, 'page', { type: 'url', placeholder: 'https://my-novel.example/unlock' });
   const connectToken = text(nv.connect, 'token', { type: 'url', placeholder: 'https://my-novel.example/unlock/token' });
-  const needsConnect = (locked.length || nv.offers.length) && !(nv.connect.page && nv.connect.token);
+  const hosted = Boolean(proj.host && (proj.host.address || '').trim());
+  const needsConnect = !hosted && (locked.length || nv.offers.length) && !(nv.connect.page && nv.connect.token);
   return h('div', {},
     h('div', { class: 'notice' }, h('strong', {}, 'Optional. '), 'Skip this if your story is free. Here you decide what you’d like to sell; taking real payments needs a payment host and comes later. Reader apps never take money themselves.'),
     h('div', { class: 'panel' }, h('h2', {}, 'Early-access chapters'), overview),
     h('div', { class: 'panel list-edit' }, h('h2', {}, 'Ways to support you'), h('p', { class: 'hint' }, 'Readers see every way to get a locked chapter. Add as many as you like.'), offersBox, h('h3', {}, 'Add one'), addButtons),
-    h('details', { class: 'panel', open: needsConnect || null }, h('summary', {}, h('strong', {}, 'Payment host addresses'), needsConnect ? h('span', { class: 'bad-text' }, ' — needed before you can publish locked chapters') : h('span', { class: 'hint' }, ' — from your payment host')),
+    hosted ? h('div', { class: 'panel' }, h('h2', {}, 'Payment host'), h('p', {}, '✓ Your own host takes payments, at ', h('span', { class: 'mono' }, `${siteOf(nv.address) || ''}/unlock`), '. ', h('a', { href: `#/novel/${slug}/readers` }, 'Change it in Readers & money'), '.')) : null,
+    hosted ? null : h('details', { class: 'panel', open: needsConnect || null }, h('summary', {}, h('strong', {}, 'Payment host addresses'), needsConnect ? h('span', { class: 'bad-text' }, ' — needed before you can publish locked chapters') : h('span', { class: 'hint' }, ' — from your payment host')),
       h('p', { class: 'hint' }, 'Your payment host gives you two web addresses: the page where readers pay, and one reader apps use behind the scenes. Until you have a host, use test addresses.'),
       field('Payment page', connectPage),
       field('Behind-the-scenes address', connectToken),
@@ -758,197 +927,6 @@ function novelCopies(proj, slug) {
       h('p', { class: 'hint' }, 'This app makes the download file, a .torrent file next to it, and its magnet link, but doesn’t connect to any network itself. To share it, open the .torrent file in a torrent program (or add the file to an IPFS program) and leave it running. Each new publish makes a new file with a new link, and that link can’t be written inside the story file itself (the story file is inside the download), so share it on your web page.')));
 }
 
-// ---------- chapter editor ----------
-
-async function viewEntry(slug, id) {
-  const [data, t] = await Promise.all([api('GET', `api/novels/${slug}`), api('GET', `api/novels/${slug}/texts/${id}`)]);
-  const proj = data.project;
-  const e = proj.entries.find((x) => x.id === id);
-  if (!e) throw new Error('That chapter doesn’t exist any more.');
-  const isNotice = e.type === 'notice';
-  e.notes = e.notes || [];
-  e.pending = e.pending || {};
-  const wasReleased = Boolean(e.released); // readers already have a version of it
-
-  let textDirty = false;
-  saver = async () => {
-    const sendText = textDirty;
-    textDirty = false;
-    await api('PUT', `api/novels/${slug}`, proj);
-    if (sendText) await api('PUT', `api/novels/${slug}/texts/${id}`, { text: area.value }).catch((err) => { textDirty = true; throw err; });
-  };
-
-  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; } });
-  titleBox.setAttribute('aria-label', isNotice ? 'Headline' : 'Chapter title');
-  const heading = h('span', {}, e.title);
-  const area = h('textarea', { class: 'story', spellcheck: 'true', 'aria-label': isNotice ? 'News text' : 'Chapter text', placeholder: 'Start writing here…' }, t.text);
-  const preview = h('div', { class: 'preview', lang: proj.novel.language || 'en', dir: proj.novel.direction || 'auto' });
-  const problems = h('div', {});
-  const stats = h('span', { class: 'small muted' });
-  const refresh = () => {
-    const src = area.value;
-    preview.innerHTML = md.render(md.parse(src)); // escapes everything; pictures only through <img>
-    for (const img of preview.querySelectorAll('img')) {
-      const s = img.getAttribute('src');
-      if (md.isRelativeLink(s) && /^images\//.test(s)) setSrc(img, `api/novels/${slug}/files/${s}`);
-      else img.removeAttribute('src');
-    }
-    if (!src.trim()) preview.append(h('p', { class: 'placeholder' }, 'Your words will appear here, as readers will see them.'));
-    const st = md.stats(src);
-    stats.textContent = `${st.words.toLocaleString()} words · about ${Math.max(1, Math.round(st.words / 230))} min read`;
-    const lint = md.lint(src);
-    fill(problems, lint.length
-      ? h('div', { class: 'panel' }, h('h3', {}, 'Things to look at'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
-      : h('p', { class: 'small ok-text' }, '✓ No problems spotted in the text.'));
-  };
-  area.addEventListener('input', () => { textDirty = true; markDirty(); clearTimeout(area._t); area._t = setTimeout(refresh, 150); });
-
-  // Toolbar: wrap the selection, or insert at the cursor.
-  const wrap = (marker) => () => {
-    const { selectionStart: a, selectionEnd: b, value: v } = area;
-    area.setRangeText(marker + v.slice(a, b) + marker, a, b, 'select');
-    area.focus(); area.dispatchEvent(new Event('input'));
-  };
-  const insertLine = (line) => () => {
-    const { selectionStart: a, value: v } = area;
-    const before = v.slice(0, a);
-    const pre = before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
-    area.setRangeText(`${pre}${line}\n\n`, a, a, 'end');
-    area.focus(); area.dispatchEvent(new Event('input'));
-  };
-  const prefixLines = (prefix) => () => {
-    let { selectionStart: a, selectionEnd: b, value: v } = area;
-    a = v.lastIndexOf('\n', a - 1) + 1;
-    area.setRangeText(v.slice(a, b).split('\n').map((l) => prefix + l).join('\n'), a, b, 'select');
-    area.focus(); area.dispatchEvent(new Event('input'));
-  };
-  const picDesc = h('input', { type: 'text', placeholder: 'e.g. “A hand-drawn map of the river with four bridges”' });
-  const picFile = h('input', { type: 'file', accept: 'image/*' });
-  const picBox = h('div', { class: 'panel', hidden: true },
-    h('h3', {}, 'Add a picture'), field('Picture', picFile, 'A picture file under 2 MB.'), field('Describe it in words', picDesc, 'Needed: read aloud to readers who can’t see it.'),
-    h('div', { class: 'row' }, h('button', { class: 'shrink', onclick: async () => {
-      const f = picFile.files[0];
-      if (!f) return toast('Choose a picture first');
-      if (!picDesc.value.trim()) { picDesc.focus(); return toast('Please describe the picture in a few words'); }
-      try {
-        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', name: f.name, data: await fileToBase64(f) });
-        insertLine(`![${picDesc.value.trim().replace(/[\[\]]/g, '')}](${r.name})`)();
-        picBox.hidden = true; picDesc.value = ''; picFile.value = '';
-      } catch (err) { fail(err); }
-    } }, 'Add to the text'), h('button', { class: 'plain shrink', onclick: () => { picBox.hidden = true; } }, 'Cancel')));
-  const toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Formatting' },
-    h('button', { type: 'button', title: 'Bold', 'aria-label': 'Bold', onclick: wrap('**') }, h('b', {}, 'B')),
-    h('button', { type: 'button', title: 'Italic', 'aria-label': 'Italic', onclick: wrap('*') }, h('i', {}, 'I')),
-    h('button', { type: 'button', title: 'Underline', 'aria-label': 'Underline', onclick: wrap('++') }, h('u', {}, 'U')),
-    h('span', { class: 'sep', 'aria-hidden': 'true' }),
-    h('button', { type: 'button', onclick: prefixLines('# ') }, 'Heading'),
-    h('button', { type: 'button', onclick: insertLine('* * *') }, 'Scene break'),
-    h('button', { type: 'button', title: 'For letters, signs, messages, status windows', onclick: prefixLines('> ') }, 'Letter or message'),
-    isNotice ? null : h('button', { type: 'button', onclick: () => { picBox.hidden = false; picFile.focus(); } }, 'Picture'));
-
-  // When can readers read it?
-  const releaseBox = h('div', {});
-  const drawRelease = () => {
-    const mode = !e.published ? 'draft' : isFuture(e.published) ? 'later' : 'now';
-    const when = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', value: toLocalInput(e.published), oninput: (ev) => { if (ev.target.value) { e.published = fromLocalInput(ev.target.value); markDirty(); } } });
-    fill(releaseBox,
-      radio('rel', mode === 'draft', 'Not yet', () => { e.published = null; markDirty(); drawRelease(); }, 'Keep it as a draft. Drafts are never published.'),
-      radio('rel', mode === 'now', mode === 'now' && e.published ? `Published (${fmtDate(e.published)})` : 'Now', () => { e.published = nowLocal(); markDirty(); drawRelease(); }, 'Readers get it the next time you publish.'),
-      radio('rel', mode === 'later', 'Later, on a date I choose', () => { const d = new Date(Date.now() + 864e5); d.setHours(18, 0, 0, 0); e.published = fromLocalInput(toLocalInput(d.toISOString())); markDirty(); drawRelease(); }, 'The text stays private until then.'),
-      mode !== 'draft' ? h('div', { class: 'indent' }, field(mode === 'later' ? 'Goes out on' : 'Published on', when, `Your time zone (UTC${offsetText()}).${mode === 'later' ? ' Remember to publish again after this time.' : ''}`)) : null);
-  };
-
-  // Who can read it?
-  const accessBox = h('div', {});
-  const waysOut = h('div', { class: 'small' });
-  const drawWays = () => {
-    if (e.access !== 'locked') return fill(waysOut);
-    const { ways, buyable } = waysFor(proj, e);
-    fill(waysOut, buyable ? h('p', {}, h('strong', {}, 'Readers can: '), waysText(ways).join(' · ')) : h('p', { class: 'bad-text' }, 'Nobody can buy it yet. Give it a price here, or add a membership or other offer under “Selling”.'));
-  };
-  const drawAccess = () => {
-    if (isNotice) return;
-    const locked = e.access === 'locked';
-    e.price = e.price || [];
-    fill(accessBox,
-      radio('acc', !locked, 'Everyone, for free', () => { e.access = 'free'; markDirty(); drawAccess(); }),
-      radio('acc', locked, 'Only paying readers for now (early access)', () => { e.access = 'locked'; markDirty(); drawAccess(); }, 'Readers who pay (or wait) read it first. It can become free for everyone later.'),
-      locked ? h('div', { class: 'indent' },
-        field('Price to buy just this chapter', priceEditor(e.price, drawWays), 'Optional if a membership or other offer covers it.'),
-        field('Free for everyone from', h('input', { type: 'datetime-local', value: toLocalInput(e.free_on), oninput: (ev) => { if (ev.target.value) e.free_on = fromLocalInput(ev.target.value); else delete e.free_on; markDirty(); drawWays(); } }), 'Optional. When early access ends, it becomes free automatically next time you publish.'),
-        h('details', {}, h('summary', { class: 'small' }, 'Membership level'), field('Lowest membership level that unlocks it', text(e, 'tier', { type: 'number', number: true, placeholder: '1', onchange: drawWays }), 'Only matters if you sell more than one membership level.')),
-        waysOut) : null);
-    drawWays();
-  };
-
-  const vols = proj.novel.volumes || [];
-  const settings = h('div', {},
-    h('div', { class: 'panel' }, h('h2', {}, 'When can readers read it?'), releaseBox),
-    isNotice ? null : h('div', { class: 'panel' }, h('h2', {}, 'Who can read it?'), accessBox),
-    wasReleased ? h('div', { class: 'panel' }, h('h2', {}, 'Changing something readers already have?'),
-      h('p', { class: 'hint' }, `Readers get the new text next time you publish. ${e.released.revision ? `This is version ${e.released.revision.number}.` : ''}`),
-      field('What did you change? (optional)', text(e.pending, 'note', { max: 500, placeholder: 'Fixed a few typos' })),
-      checkbox(e.pending, 'major', 'This changes the story — tell readers it was revised. Leave unticked for typos and small fixes.')) : null,
-    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? ' — notes' : ' — teaser, number, volume, warnings, author’s notes')),
-      isNotice ? null : field('Teaser or “previously on…”', text(e, 'summary', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “Wren follows the dotted bridge, and the fox finally speaks.”' }), 'Optional. One or two lines readers see before they open it. Plain text, and keep it spoiler-free.'),
-      isNotice ? null : h('div', { class: 'row' },
-        field('Number', text(e, 'number', { type: 'number', number: true }), 'Its place in the story. 3.5 puts it between 3 and 4.'),
-        e.type === 'extra' ? field('Shown as', text(e, 'label', { max: 50, placeholder: 'Side Story' }), 'Instead of “Chapter”.') : null,
-        vols.length ? field('Volume', select(e, 'volume', [['', 'None'], ...vols.map((v) => [v.id, v.title])])) : null),
-      isNotice ? null : field('Extra content warnings for this chapter', warningsPicker(e, 'warnings')),
-      ['before', 'after'].map((pos) => {
-        let n = e.notes.find((x) => x.position === pos);
-        const box = h('textarea', { rows: 2, placeholder: pos === 'before' ? 'Shown before the chapter' : 'e.g. “Thanks for reading! Come and chat in my [reader community](https://…)”', oninput: (ev) => {
-          if (!n) { n = { position: pos, text: '' }; e.notes.push(n); }
-          n.text = ev.target.value; markDirty();
-        } }, n ? n.text : '');
-        return field(pos === 'before' ? 'Author’s note before' : 'Author’s note after', box, 'Links work here (https:// only).');
-      }),
-      h('p', { class: 'hint' }, `Permanent id: ${e.id}. Reader apps remember each reader’s place by it; it never changes.`)));
-
-  const del = async () => {
-    const msg = wasReleased ? `Delete “${e.title}”? Readers have it already: it disappears for them next time you publish.` : `Delete “${e.title}” and its text?`;
-    if (!confirm(msg)) return;
-    try {
-      proj.entries = proj.entries.filter((x) => x.id !== e.id);
-      clearTimeout(saveTimer); dirty = false;
-      await api('PUT', `api/novels/${slug}`, proj);
-      location.hash = `#/novel/${slug}`;
-    } catch (err) { fail(err); }
-  };
-
-  // Phones and tablets: one pane at a time, switched with "Write" / "Preview".
-  const page = h('div', { class: 'editor-page' });
-  const tabWrite = h('button', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: () => showPane(false) }, 'Write');
-  const tabPreview = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: () => showPane(true) }, 'Preview');
-  const showPane = (preview) => {
-    page.classList.toggle('show-preview', preview);
-    tabWrite.setAttribute('aria-selected', String(!preview));
-    tabPreview.setAttribute('aria-selected', String(preview));
-  };
-  fill(page,
-    h('section', { class: 'write-area', 'aria-label': 'Write' },
-      h('div', { class: 'paper' }, toolbar, area),
-      h('p', { class: 'hint' }, 'Leave a blank line between paragraphs. No need to repeat the title at the top.'),
-      picBox),
-    h('section', { class: 'preview-area', 'aria-label': 'Preview' },
-      h('div', { class: 'paper' }, h('div', { class: 'preview-head' }, h('span', { class: 'small muted' }, 'How readers will see it'), stats), preview)),
-    h('aside', { class: 'settings-area', 'aria-label': 'Chapter settings' }, problems, settings));
-
-  fill($app,
-    h('div', { class: 'crumb' }, h('a', { href: `#/novel/${slug}` }, `← ${proj.novel.title}`)),
-    h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
-    h('div', { class: 'small muted' }, isNotice ? 'News for readers' : entryLabel(e)),
-    titleBox,
-    h('div', { class: 'pane-tabs', role: 'tablist', 'aria-label': 'Write or preview' }, tabWrite, tabPreview),
-    page,
-    h('div', { class: 'sticky-actions' }, saveStatus(), h('span', { style: 'flex:1' }), h('a', { class: 'button plain', href: `#/novel/${slug}` }, 'Back to chapters'), h('button', { class: 'danger', onclick: del }, 'Delete')));
-  drawRelease();
-  drawAccess();
-  refresh();
-  if (!t.text && /^(Chapter \d+|News|Side story)$/.test(e.title)) { titleBox.focus(); titleBox.select(); }
-}
-
 // ---------- publish ----------
 
 function fixLink(p) {
@@ -978,13 +956,26 @@ function viewPublish() {
     const link = fixLink(p);
     return h('li', { class: p.level }, h('span', { class: 'where' }, `${p.where}: `), p.message, link ? h('span', {}, ' ', h('a', { href: link }, 'Fix this')) : null);
   }));
-  const download = async () => {
-    if (!window.osaLocal) return h('a', { href: 'api/export.zip', download: 'my-published-files.zip' }).click();
-    const r = await window.osaLocal.request('GET', 'api/export.zip');
+  const download = async (which = 'export', name = 'my-published-files.zip') => {
+    if (!window.osaLocal) return h('a', { href: `api/${which}.zip`, download: name }).click();
+    const r = await window.osaLocal.request('GET', `api/${which}.zip`);
     if (!r.file) return toast((r.json && r.json.error) || 'Publish first.');
     const url = URL.createObjectURL(new Blob([r.file.bytes], { type: 'application/zip' }));
-    h('a', { href: url, download: 'my-published-files.zip' }).click();
+    h('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  // Locked chapters for the author's own host: shown apart, with a plain warning.
+  const forHost = (r) => {
+    const sites = [...groupFiles(r.private.files)];
+    const texts = r.private.files.filter((f) => /\/texts\/[^/]+\.md$/.test(f.path)).length;
+    return h('section', { class: 'panel host-files' },
+      h('h2', {}, '🔒 For your host only'),
+      h('p', {}, `${texts === 1 ? 'Your locked chapter is' : `Your ${texts} locked chapters are`} ready for your host, with hidden details removed from their pictures. `,
+        h('strong', {}, 'Don’t upload these with your public files.'), isWeb() ? ' Give the ZIP file’s folder for each site to your host as its private folder.' : ' Give your host the folder for each site as its private folder.'),
+      h('ul', { class: 'plain-list' }, sites.map(([site, list]) => h('li', {}, h('span', { class: 'mono' }, isWeb() ? `${site}/` : `${r.private.dir}/${site}`), h('span', { class: 'muted' }, ` — ${list.length} file${list.length === 1 ? '' : 's'}`)))),
+      isWeb()
+        ? h('button', { class: 'plain shrink', onclick: () => download('private', 'for-my-host-only.zip') }, 'Download locked chapters (ZIP)')
+        : h('button', { class: 'plain shrink', onclick: () => api('POST', 'api/open-export', { which: 'private' }).catch(fail) }, 'Show locked chapters'));
   };
   // The web version previews from memory; the local version from its pretend web host.
   const previewLink = (rep) => window.osaLocal
@@ -1013,14 +1004,17 @@ function viewPublish() {
             h('div', { class: 'stat' }, h('strong', {}, allSealed ? '✓' : '—'), h('span', {}, allSealed ? 'sealed by you' : 'not sealed'))),
           h('div', { class: 'row' },
             isWeb()
-              ? h('button', { class: 'big shrink', onclick: download }, 'Download my files (ZIP)')
+              ? h('button', { class: 'big shrink', onclick: () => download() }, 'Download my files (ZIP)')
               : h('button', { class: 'big shrink', onclick: () => api('POST', 'api/open-export', {}).catch(fail) }, 'Show my files'),
-            ...r.reports.filter((rep) => rep.folder).map(previewLink)))
+            ...r.reports.filter((rep) => rep.folder).map(previewLink),
+            ...r.reports.filter((rep) => rep.folder).map((rep) => readerButton(rep.slug, r.reports.length > 1 ? `Preview “${rep.title}” in Serial Reader` : 'Preview in Serial Reader'))),
+          r.reports.map((rep) => openInReader(rep.self)))
         : errors.length
           ? h('div', { class: 'notice bad' }, h('strong', {}, errors.length === 1 ? 'One thing to fix first' : `${errors.length} things to fix first`), ' — click “Fix this” next to each one, then come back.')
           : h('div', { class: 'notice good' }, '✓ No problems found. ', published ? '' : 'You’re ready to publish.'),
       errors.length ? h('section', { class: 'panel' }, h('h2', {}, 'Must fix'), problemList(errors)) : null,
       warnings.length ? h('section', { class: 'panel' }, h('h2', {}, 'Worth a look'), h('p', { class: 'hint' }, 'These won’t stop you publishing.'), problemList(warnings)) : null,
+      published && r.written && r.private ? forHost(r) : null,
       published && r.written ? h('section', { class: 'panel' }, h('h2', {}, 'To put it online'),
         h('ol', { class: 'steps-list' },
           h('li', {}, isWeb() ? 'Unzip the file. Inside there is one folder per web address (your novel’s and your profile’s).' : 'Inside the folder there is one folder per web address (your novel’s and your profile’s).'),
@@ -1059,4 +1053,5 @@ function viewPublish() {
     out);
 }
 
-route();
+// Start once every screen's script has loaded (editor.js and the others come after this file).
+document.addEventListener('DOMContentLoaded', route);

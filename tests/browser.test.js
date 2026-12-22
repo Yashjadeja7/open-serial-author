@@ -63,10 +63,10 @@ function loadEngine() {
 
 test('web version: the engine loads without any of Node’s built-ins', () => {
   const { OSA, out } = loadEngine();
-  for (const f of ['index.html', 'app.js', 'style.css', 'engine.js', 'boot.js', 'examples.json', 'lib/serial-markdown.js', 'lib/money.js', 'lib/offers.js', '.nojekyll']) {
+  for (const f of ['index.html', 'app.js', 'editor.js', 'style.css', 'engine.js', 'boot.js', 'examples.json', 'config.json', '_headers', 'lib/serial-markdown.js', 'lib/money.js', 'lib/offers.js', 'lib/editing.js', 'lib/reader-link.js', '.nojekyll']) {
     assert.ok(fs.existsSync(path.join(out, f)), f);
   }
-  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /<script src="engine.js"><\/script>\s*<script src="boot.js"><\/script>\s*<script src="app.js">/);
+  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /<script src="engine.js\?v=\w+"><\/script>\s*<script src="boot.js\?v=\w+"><\/script>\s*<script src="app.js\?v=\w+">/);
   assert.equal(typeof OSA.require('lib/api.js').handle, 'function');
   assert.equal(typeof OSA.require('lib/browser/env.js').createEnv, 'function');
 });
@@ -102,6 +102,47 @@ test('web version: publishing gives the same files as the local version, sealed 
   }
 });
 
+test('web version: with the author’s own host, the public and private files match the local version', async () => {
+  const { OSA, examples } = loadEngine();
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  env.loadExampleInto(store, examples.find((x) => x.name === 'worked-example'));
+  const local = exampleStore().store;
+  for (const s of [store, local]) {
+    const p = s.getProject('the-cartographers-fox');
+    p.host = { address: 'https://cartographers-fox.example/' };
+    p.novel.reported = { views: 10, supporters: 2, updated: '2026-11-28T10:00:00Z' };
+    s.saveProject(p);
+    s.saveFile('the-cartographers-fox', 'images/map.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><metadata>Asha</metadata><rect width="4" height="4"/></svg>'));
+    s.saveText('the-cartographers-fox', 'the-toll-keeper', `${s.getText('the-cartographers-fox', 'the-toll-keeper')}\n![A map.](images/map.svg)\n`);
+  }
+  const web = await OSA.require('lib/build.js').build(store.load(), { now: NOW });
+  const here = await build(local.load(), { now: NOW });
+  assert.deepEqual([...web.problems.filter((p) => p.level === 'error')], []);
+  for (const [name, a, b] of [['public', web.files, here.files], ['private', web.privateFiles, here.privateFiles]]) {
+    assert.deepEqual([...a.keys()].sort(), [...b.keys()].sort(), name);
+    for (const [p, bytes] of b) if (!/\.(zip|torrent)$/.test(p)) assert.ok(Buffer.from(a.get(p)).equals(bytes), `${name}: ${p} is identical`);
+  }
+  assert.equal(web.privateFiles.size, 2);
+  assert.ok(!Buffer.from(web.privateFiles.get('cartographers-fox.example/images/map.svg')).includes(Buffer.from('Asha')));
+});
+
+test('web version: the e-book is the same file as the computer version’s', () => {
+  const { OSA, examples } = loadEngine();
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  env.loadExampleInto(store, examples.find((x) => x.name === 'worked-example'));
+  const { makeEbook } = OSA.require('lib/ebook.js');
+  const here = exampleStore().store.load();
+  const there = store.load();
+  for (const kind of ['published', 'everything']) {
+    const a = makeEbook(there.projects.find((x) => x.project.slug === 'the-cartographers-fox'), there.author, { kind, now: NOW });
+    const b = require('../lib/ebook').makeEbook(here.projects.find((x) => x.project.slug === 'the-cartographers-fox'), here.author, { kind, now: NOW });
+    assert.equal(a.name, b.name);
+    assert.ok(Buffer.from(a.bytes).equals(Buffer.from(b.bytes)), `${kind}: identical bytes`);
+  }
+});
+
 test('web version: the same requests work against the browser’s workspace', async () => {
   const { OSA } = loadEngine();
   const { handle } = OSA.require('lib/api.js');
@@ -119,4 +160,38 @@ test('web version: the same requests work against the browser’s workspace', as
   assert.equal(ws.mode, 'browser');
   assert.equal(ws.novels[0].title, 'Paper Boats');
   assert.ok(store.changed.size > 0, 'changes are waiting to be saved to the browser’s database');
+
+  // find and replace across the novel, and undo, kept in the browser's database
+  await call('PUT', `novels/${novel.slug}/texts/${e.id}`, { text: 'Jon met jon. JON!' });
+  assert.equal((await call('POST', `novels/${novel.slug}/find`, { query: 'jon' })).total, 3);
+  const r = await call('POST', `novels/${novel.slug}/replace`, { query: 'jon', replacement: 'ann' });
+  assert.equal(r.count, 3);
+  assert.equal((await call('GET', `novels/${novel.slug}/texts/${e.id}`)).text, 'Ann met ann. ANN!\n');
+  assert.ok(store.changed.has(`data/${novel.slug}/last-replace`));
+  assert.deepEqual([...(await call('POST', `novels/${novel.slug}/replace/undo`, {})).restored], [e.id]); // (an array from the sandbox)
+  assert.equal((await call('GET', `novels/${novel.slug}/texts/${e.id}`)).text, 'Jon met jon. JON!\n');
+  assert.equal(store.getData(novel.slug, 'last-replace'), null);
+  assert.throws(() => store.saveData(novel.slug, '../x', 1), /Bad record name/);
+});
+
+test('web version: importing a Word file and an e-book reads the same as the local version', async () => {
+  const { docx, epub } = require('./manuscripts');
+  const { OSA } = loadEngine();
+  const { handle } = OSA.require('lib/api.js');
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  const platform = { mode: 'browser', store, exported: () => false, examples: async () => [], keys: { status: async () => ({ has: false }) } };
+  const local = { mode: 'local', store: exampleStore().store };
+  for (const [name, bytes] of [['Salt Road.docx', docx()], ['lanterns.epub', epub()]]) {
+    const body = { name, data: bytes.toString('base64') };
+    const there = (await handle(platform, { method: 'POST', parts: ['import', 'read'], body, now: NOW })).json;
+    const here = (await handle(local, { method: 'POST', parts: ['import', 'read'], body, now: NOW })).json;
+    assert.equal(JSON.stringify(there), JSON.stringify(here), name);
+  }
+  const read = (await handle(platform, { method: 'POST', parts: ['import', 'read'], body: { name: 'Salt Road.docx', data: docx().toString('base64') }, now: NOW })).json;
+  const Split = OSA.require('lib/import-split.js');
+  const parts = [...Split.split(read, Split.cutsFor(read, read.split))].map((p) => ({ title: p.title, text: p.text }));
+  const saved = (await handle(platform, { method: 'POST', parts: ['import', 'save'], body: { title: read.title, parts }, now: NOW })).json;
+  assert.equal(saved.chapters, 2);
+  assert.ok(store.changed.has(`texts/${saved.slug}/${saved.first}`) || [...store.changed].some((k) => k.includes(saved.first)), 'saved in the browser’s database');
 });

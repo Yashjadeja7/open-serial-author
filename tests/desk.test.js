@@ -1,0 +1,85 @@
+'use strict';
+// The start of the app: the front page, the example shelf, "keep writing", and copies of a whole desk.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { Store } = require('../lib/store');
+const { readZip } = require('../lib/zip');
+const { pack, restore } = require('../lib/desk-copy');
+const { describeExample } = require('../lib/examples');
+const { exampleStore } = require('./helpers');
+
+const PUBLIC = path.join(__dirname, '..', 'public');
+const LIBRARY = path.join(__dirname, '..', 'examples', 'library');
+const emptyStore = () => new Store(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'osa-desk-')), 'workspace'));
+
+test('a copy of the desk brings everything back on an empty one', () => {
+  const { store } = exampleStore();
+  const fresh = emptyStore();
+  const { added, kept } = restore(fresh, pack(store));
+  assert.deepEqual(added, store.slugs().map((s) => store.getProject(s).novel.title));
+  assert.deepEqual(kept, []);
+  assert.deepEqual(fresh.getAuthor(), store.getAuthor());
+  for (const slug of store.slugs()) {
+    assert.deepEqual(fresh.getProject(slug), store.getProject(slug));
+    assert.deepEqual([...fresh.texts(slug)], [...store.texts(slug)]);
+    assert.deepEqual([...fresh.files(slug)].map(([n, b]) => [n, Buffer.from(b).toString('base64')]), [...store.files(slug)].map(([n, b]) => [n, Buffer.from(b).toString('base64')]));
+  }
+});
+
+test('bringing a copy back never touches a novel that is already here', () => {
+  const { store } = exampleStore();
+  const copy = pack(store);
+  const [slug] = store.slugs();
+  const { entries } = store.getProject(slug);
+  store.saveText(slug, entries[0].id, 'Written after the copy was made.');
+  const { added, kept } = restore(store, copy);
+  assert.deepEqual(added, []);
+  assert.equal(kept.length, 1);
+  assert.equal(new Map(store.texts(slug)).get(entries[0].id).trim(), 'Written after the copy was made.');
+});
+
+test('the seal and the payment host’s keys are not in the copy, and other files are refused', () => {
+  const { store } = exampleStore();
+  const names = [...readZip(pack(store))].map(([name]) => name);
+  assert.ok(names.every((n) => /^writing-desk\/(profile\.json|journal\.json|profile-files\/|novels\/)/.test(n)), names.join('\n'));
+  assert.ok(!names.some((n) => /key|seal|seed|host/i.test(n)));
+  assert.throws(() => restore(emptyStore(), Buffer.from('not a zip')), /isn’t a copy/);
+});
+
+test('the example shelf is read from the examples themselves', () => {
+  for (const name of fs.readdirSync(LIBRARY).filter((d) => fs.statSync(path.join(LIBRARY, d)).isDirectory())) {
+    const store = new Store(path.join(LIBRARY, name));
+    const projects = store.slugs().map((s) => { const texts = new Map(store.texts(s)); return { project: store.getProject(s), text: (id) => texts.get(id) }; });
+    const { stories } = describeExample(name, null, store.getAuthor(), projects);
+    assert.ok(stories.length, name);
+    for (const s of stories) {
+      assert.ok(s.cover, `${s.title} has a cover`);
+      assert.ok(s.opening && s.opening.text.length > 100, `${s.title} has an opening`);
+    }
+  }
+});
+
+test('the front page has no story, picture or list placed by hand', () => {
+  const html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /<img(?![^>]*icon\.svg)/, 'pictures come from the app');
+  for (const part of ['covers', 'words', 'page', 'examples']) assert.match(html, new RegExp(`data-part="${part}"[^>]*></`), `${part} is empty until the app fills it`);
+  const js = fs.readFileSync(path.join(PUBLIC, 'welcome.js'), 'utf8') + fs.readFileSync(path.join(PUBLIC, 'home.js'), 'utf8');
+  const store = exampleStore().store;
+  for (const slug of store.slugs()) assert.ok(!js.includes(store.getProject(slug).novel.title), 'no example named in the code');
+});
+
+test('every icon the screens ask for exists', () => {
+  const src = fs.readFileSync(path.join(PUBLIC, 'icons.js'), 'utf8');
+  const { icon } = new Function('document', `${src}; return { icon };`)({ createElementNS: () => ({ setAttribute() {}, append() {}, set innerHTML(v) { this.inner = v; }, get innerHTML() { return this.inner; } }) });
+  const missing = [];
+  for (const f of fs.readdirSync(PUBLIC).filter((x) => x.endsWith('.js') && x !== 'icons.js')) {
+    for (const [, name] of fs.readFileSync(path.join(PUBLIC, f), 'utf8').matchAll(/\bicon\('([a-z]+)'/g)) {
+      if (!new RegExp(`\\b${name}\\b['"]?:`).test(src)) missing.push(`${f}: ${name}`);
+    }
+  }
+  assert.ok(icon);
+  assert.deepEqual(missing, []);
+});

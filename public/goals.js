@@ -1,15 +1,8 @@
 'use strict';
 // "Your writing" on the home page: today's words against the daily goal, streaks, and a chart of the
 // words written each day for the last 30 days. How words are counted is in lib/journal.js.
-/* global h, fill, api, fail, toast, plural, localDay, pageListeners */
+/* global h, svg, icon, fill, api, fail, toast, plural, localDay, pageListeners */
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-function svg(tag, attrs = {}, ...kids) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) el.setAttribute(k, v);
-  for (const k of kids.flat()) if (k !== null && k !== undefined) el.append(k);
-  return el;
-}
 const dayDate = (day) => new Date(`${day}T12:00:00`);
 const shortDay = (day) => dayDate(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const longDay = (day) => dayDate(day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -54,7 +47,7 @@ function dayChart(days, opts = {}) {
     if (i < 0 || !geo) { tip.hidden = true; return; }
     const d = days[i];
     fill(tip, h('strong', {}, full(d.value)), h('span', {}, longDay(d.day)),
-      goal ? h('span', {}, d.value >= goal ? '✓ Goal met' : `${(goal - d.value).toLocaleString()} short of ${goal.toLocaleString()}`) : null);
+      goal ? h('span', {}, d.value >= goal ? 'Goal met' : `${(goal - d.value).toLocaleString()} short of ${goal.toLocaleString()}`) : null);
     tip.hidden = false;
     const x = geo.x(i) + geo.barW / 2;
     const half = tip.offsetWidth / 2;
@@ -174,7 +167,7 @@ function writingPanel() {
         h('div', { class: 'tile' },
           h('span', { class: 'tile-label' }, 'Today'),
           h('strong', { class: 'tile-value' }, s.today.toLocaleString()),
-          h('span', { class: 'tile-note' }, s.goal ? (met ? `✓ Goal of ${s.goal.toLocaleString()} met` : `of ${plural(s.goal, 'word')}`) : plural(s.today, 'word').replace(/^[\d,]+ /, '')),
+          h('span', { class: 'tile-note' }, s.goal ? (met ? `Goal of ${s.goal.toLocaleString()} met` : `of ${plural(s.goal, 'word')}`) : plural(s.today, 'word').replace(/^[\d,]+ /, '')),
           s.goal ? h('div', { class: `meter ${met ? 'done' : ''}`, role: 'progressbar', 'aria-label': 'Today’s goal', 'aria-valuemin': '0', 'aria-valuemax': String(s.goal), 'aria-valuenow': String(Math.min(s.today, s.goal)) }, h('span', { style: `width:${pct}%` })) : null),
         h('div', { class: 'tile' },
           h('span', { class: 'tile-label', title: s.goal ? 'Days in a row you met your daily goal' : 'Days in a row you wrote' }, s.goal ? 'Goal streak' : 'Writing streak'),

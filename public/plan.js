@@ -144,9 +144,9 @@ function novelSchedule(proj, data, slug) {
       h('div', { class: 'cal-head' },
         h('h2', { id: 'cal-title', tabindex: '-1' }, title),
         h('div', { class: 'cal-nav' },
-          h('button', { type: 'button', class: 'quiet icon-only', 'aria-label': 'Previous month', onclick: go(-1) }, '‹'),
+          h('button', { type: 'button', class: 'quiet icon-only', 'aria-label': 'Previous month', onclick: go(-1) }, icon('back')),
           ym !== today.slice(0, 7) ? h('button', { type: 'button', class: 'plain small', onclick: () => { ym = today.slice(0, 7); picked = null; draw(); } }, 'This month') : null,
-          h('button', { type: 'button', class: 'quiet icon-only', 'aria-label': 'Next month', onclick: go(1) }, '›'))),
+          h('button', { type: 'button', class: 'quiet icon-only', 'aria-label': 'Next month', onclick: go(1) }, icon('forward')))),
       h('table', { class: 'cal' },
         h('caption', { class: 'sr-only' }, `Releases in ${title}. Choose a day to see it or plan a chapter on it.`),
         h('thead', {}, h('tr', {}, names)),
@@ -179,7 +179,7 @@ function novelSchedule(proj, data, slug) {
     return h('li', {},
       h('span', { class: 'agenda-when' }, dayName(planDay(it.at), 'short'), h('span', { class: 'muted' }, ` · ${clock(it.at)}`)),
       h('a', { href: `#/novel/${slug}/entry/${it.id}` }, h('span', { class: 'muted small' }, it.label), ' ', h('strong', {}, it.title || '')),
-      tag, it.locked && it.kind !== 'free' ? h('span', { class: 'chip warn' }, '🔒 Early access') : null);
+      tag, it.locked && it.kind !== 'free' ? h('span', { class: 'chip warn' }, icon('lock'), 'Early access') : null);
   }
 
   // Everything in the month, as a list (what a phone reads instead of the small calendar).

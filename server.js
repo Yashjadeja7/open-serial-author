@@ -15,6 +15,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { describeExample } = require('./lib/examples');
 const { Store, MARKER } = require('./lib/store');
 const { prepare, publish } = require('./lib/publish');
 const keys = require('./lib/keys');
@@ -52,8 +53,14 @@ function listExamples() {
   return exampleDirs().map(([name, dir]) => {
     const about = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8')); } catch { return {}; } })();
     const s = new Store(dir);
-    return { name, title: about.title || s.getAuthor().name, blurb: about.blurb || '', novels: s.slugs().map((x) => s.getProject(x).novel.title) };
+    return describeExample(name, about, s.getAuthor(), s.slugs().map((x) => ({ project: s.getProject(x), text: (id) => s.getText(x, id) })));
   });
+}
+function exampleCover(name, slug) {
+  const found = exampleDirs().find(([n]) => n === name);
+  const s = found && new Store(found[1]);
+  const p = s && s.slugs().includes(slug) && s.getProject(slug);
+  return p && p.novel.cover ? { name: p.novel.cover, bytes: s.files(slug).get(p.novel.cover) } : null;
 }
 
 // This computer: files in the workspace folder, the secret seal in the user's home folder.
@@ -68,6 +75,7 @@ const env = {
   fetch: (...a) => fetch(...a), // to the author's own host only
   hostKeys: keys.hostKeys(KEYS_DIR),
   examples: listExamples,
+  exampleCover,
   loadExample(name) {
     const [, dir] = exampleDirs().find(([n]) => n === name);
     fs.cpSync(dir, store.dir, { recursive: true });
@@ -142,7 +150,7 @@ const server = http.createServer(async (req, res) => {
         if (origin && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) throw new HttpError(403, 'Forbidden');
         if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Send JSON');
       }
-      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req, parts[1] === 'import' && parts[2] === 'read' ? MAX_IMPORT_BODY : MAX_BODY) : null;
+      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req, (parts[1] === 'import' && parts[2] === 'read') || parts[1] === 'desk-copy' ? MAX_IMPORT_BODY : MAX_BODY) : null;
       const r = await handle(env, { method: req.method, parts: parts.slice(1), body });
       if (r.file) return sendBytes(res, r.file.bytes, r.file.type, r.file.name ? { 'Content-Disposition': `attachment; filename="${r.file.name.replace(/[^\w.-]/g, '_')}"` } : {});
       return sendJson(res, r.status, r.json);

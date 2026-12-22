@@ -64,7 +64,9 @@ test('every per-host file carries the same headers as lib/web-headers.js', () =>
 test('the build works under any path: every address in index.html is relative, scripts are versioned', () => {
   const dir = out();
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-  const refs = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+  // A link a person can follow may lead to another site; everything the page loads must be its own.
+  const own = html.replace(/<a\s[^>]*href="https:\/\/[^>]*>/g, '');
+  const refs = [...own.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length > 8);
   for (const ref of refs) {
     assert.doesNotMatch(ref, /^(\/|[a-z]+:)/i, `${ref} is relative`);

@@ -31,6 +31,7 @@ const KEYS_DIR = keys.defaultKeysDir();
 const EXPORT_DIR = path.join(store.dir, 'export');
 const PRIVATE_DIR = path.join(store.dir, 'private'); // locked chapters for the author's host (never uploaded)
 const MAX_BODY = 8 * 1024 * 1024;
+const MAX_IMPORT_BODY = 42 * 1024 * 1024; // a 30 MB manuscript, sent as base64
 
 // Find a file under a folder without ever leaving it.
 function within(base, rel) {
@@ -111,13 +112,13 @@ function sendFile(res, file, extraHeaders = {}) {
   if (!bytes) throw new HttpError(404, 'Not found');
   sendBytes(res, bytes, typeOf(file), extraHeaders);
 }
-function readBody(req) {
+function readBody(req, max = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { reject(new HttpError(413, 'That file is too big (8 MB at most).')); req.destroy(); }
+      if (size > max) { reject(new HttpError(413, `That file is too big (${Math.round(max / 1048576 / 1.4)} MB at most).`)); req.destroy(); }
       else chunks.push(c);
     });
     req.on('end', () => {
@@ -141,7 +142,7 @@ const server = http.createServer(async (req, res) => {
         if (origin && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) throw new HttpError(403, 'Forbidden');
         if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Send JSON');
       }
-      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : null;
+      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req, parts[1] === 'import' && parts[2] === 'read' ? MAX_IMPORT_BODY : MAX_BODY) : null;
       const r = await handle(env, { method: req.method, parts: parts.slice(1), body });
       if (r.file) return sendBytes(res, r.file.bytes, r.file.type, r.file.name ? { 'Content-Disposition': `attachment; filename="${r.file.name.replace(/[^\w.-]/g, '_')}"` } : {});
       return sendJson(res, r.status, r.json);

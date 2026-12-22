@@ -173,3 +173,25 @@ test('web version: the same requests work against the browser’s workspace', as
   assert.equal(store.getData(novel.slug, 'last-replace'), null);
   assert.throws(() => store.saveData(novel.slug, '../x', 1), /Bad record name/);
 });
+
+test('web version: importing a Word file and an e-book reads the same as the local version', async () => {
+  const { docx, epub } = require('./manuscripts');
+  const { OSA } = loadEngine();
+  const { handle } = OSA.require('lib/api.js');
+  const env = OSA.require('lib/browser/env.js');
+  const store = new env.BrowserStore(new Map());
+  const platform = { mode: 'browser', store, exported: () => false, examples: async () => [], keys: { status: async () => ({ has: false }) } };
+  const local = { mode: 'local', store: exampleStore().store };
+  for (const [name, bytes] of [['Salt Road.docx', docx()], ['lanterns.epub', epub()]]) {
+    const body = { name, data: bytes.toString('base64') };
+    const there = (await handle(platform, { method: 'POST', parts: ['import', 'read'], body, now: NOW })).json;
+    const here = (await handle(local, { method: 'POST', parts: ['import', 'read'], body, now: NOW })).json;
+    assert.equal(JSON.stringify(there), JSON.stringify(here), name);
+  }
+  const read = (await handle(platform, { method: 'POST', parts: ['import', 'read'], body: { name: 'Salt Road.docx', data: docx().toString('base64') }, now: NOW })).json;
+  const Split = OSA.require('lib/import-split.js');
+  const parts = [...Split.split(read, Split.cutsFor(read, read.split))].map((p) => ({ title: p.title, text: p.text }));
+  const saved = (await handle(platform, { method: 'POST', parts: ['import', 'save'], body: { title: read.title, parts }, now: NOW })).json;
+  assert.equal(saved.chapters, 2);
+  assert.ok(store.changed.has(`texts/${saved.slug}/${saved.first}`) || [...store.changed].some((k) => k.includes(saved.first)), 'saved in the browser’s database');
+});

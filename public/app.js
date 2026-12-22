@@ -397,6 +397,8 @@ async function route() {
     if (parts[0] === 'publish') return viewPublish();
     if (parts[0] === 'novel' && parts[2] === 'entry') return await viewEntry(parts[1], parts[3]);
     if (parts[0] === 'novel' && parts[2] === 'find') return await viewFind(parts[1]);
+    if (parts[0] === 'novel' && parts[2] === 'import') return await viewImport(parts[1]);
+    if (parts[0] === 'import') return await viewImport(null);
     if (parts[0] === 'novel') return await viewNovel(parts[1], parts[2] || 'chapters');
     return viewHome();
   } catch (e) {
@@ -478,9 +480,11 @@ async function viewHome() {
     h('h2', {}, 'My novels'),
     ws.novels.length
       ? h('div', { class: 'novel-grid' }, ws.novels.map(card),
-        h('div', { class: 'novel-card new-card' }, h('strong', {}, 'Start another novel'), title, h('button', { onclick: create }, 'Create')))
+        h('div', { class: 'novel-card new-card' }, h('strong', {}, 'Start another novel'), title, h('button', { onclick: create }, 'Create'),
+          h('a', { class: 'small', href: '#/import' }, 'Or import a manuscript (Word, EPUB, text)')))
       : emptyState('📖', 'Your first novel starts here', 'Give it a title. You can change everything later, and nothing is published until you say so.',
-        h('div', { class: 'row', style: 'max-width:28rem;margin:0 auto' }, title, h('button', { class: 'shrink', onclick: create }, 'Create'))));
+        h('div', {}, h('div', { class: 'row', style: 'max-width:28rem;margin:0 auto' }, title, h('button', { class: 'shrink', onclick: create }, 'Create')),
+          h('p', { class: 'small', style: 'margin-top:.75rem' }, 'Already written some? ', h('a', { href: '#/import' }, 'Import a manuscript'), ' from Word, an e-book or a text file.'))));
 }
 
 // ---------- profile and seal ----------
@@ -633,6 +637,7 @@ function novelChapters(proj, data, slug) {
       h('button', { onclick: add('chapter') }, '+ New chapter'),
       h('button', { class: 'plain', onclick: add('extra') }, '+ Side story'),
       h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers'),
+      h('a', { class: 'button plain', href: `#/novel/${slug}/import` }, 'Import…'),
       h('a', { class: 'button plain push-end', href: `#/novel/${slug}/find` }, icon('find'), 'Find and replace')),
     story.length
       ? h('section', { class: 'panel' }, h('h2', {}, 'Story'), h('ul', { class: 'entries' }, story.map(row)))

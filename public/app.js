@@ -647,8 +647,8 @@ async function viewNovel(slug, tab) {
     const saved = await api('PUT', `api/novels/${slug}`, proj);
     proj.retiredIds = saved.retiredIds;
   };
-  const tabs = [['chapters', 'Chapters'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['readers', 'Readers & money'], ['copies', 'Keeping it safe']];
-  const body = tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
+  const tabs = [['chapters', 'Chapters'], ['plan', 'Schedule'], ['details', 'About the story'], ['money', 'Selling (optional)'], ['readers', 'Readers & money'], ['copies', 'Keeping it safe']];
+  const body = tab === 'plan' ? novelSchedule(proj, data, slug) : tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   fill($app,
     h('div', { class: 'crumb' }, h('a', { href: '#/' }, '← My novels')),
     h('div', { class: 'page-head' }, h('h1', {}, nv.title), h('div', { class: 'head-actions' }, readerButton(slug), ebookButton(proj, slug), h('a', { class: 'button plain', href: `#/publish` }, 'Publish…'))),

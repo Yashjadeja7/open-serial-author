@@ -1,9 +1,9 @@
 'use strict';
-// The chapter editor: write on the left, see it as readers will on the right, settings below.
+// The chapter editor: the page and the words, with the preview and the settings a tap away.
 // Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
-/* global md, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
+/* global md, icon, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
    markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
@@ -48,7 +48,7 @@ async function viewEntry(slug, id) {
     drawToday(r);
   };
 
-  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; } });
+  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; page.querySelector('.preview-title').textContent = e.title || ''; } });
   titleBox.setAttribute('aria-label', isNotice ? 'Headline' : 'Chapter title');
   const heading = h('span', {}, e.title);
 
@@ -82,7 +82,7 @@ async function viewEntry(slug, id) {
   // Today's words in every chapter, against the daily goal (from the writing journal).
   function drawToday({ today = 0, goal = null } = {}) {
     if (!goal && !today) return fill(todayWords);
-    fill(todayWords, h('span', { 'aria-hidden': 'true' }, ' · '), goal ? `${today >= goal ? '✓ ' : ''}${today.toLocaleString()} of ${goal.toLocaleString()} today` : `${today.toLocaleString()} today`);
+    fill(todayWords, h('span', { 'aria-hidden': 'true' }, ' · '), goal ? `${today.toLocaleString()} of ${goal.toLocaleString()} today` : `${today.toLocaleString()} today`);
   }
   const targetBox = h('div', { class: 'target' });
   const sessionStart = md.stats(t.text).words;
@@ -97,7 +97,7 @@ async function viewEntry(slug, id) {
     const pct = Math.min(100, Math.round((words / e.target) * 100));
     fill(targetBox,
       h('div', { class: `meter ${done ? 'done' : ''}`, role: 'progressbar', 'aria-label': 'Word target', 'aria-valuemin': '0', 'aria-valuemax': String(e.target), 'aria-valuenow': String(Math.min(words, e.target)), 'aria-valuetext': `${words.toLocaleString()} of ${e.target.toLocaleString()} words` }, h('span', { style: `width:${pct}%` })),
-      h('span', { class: `small ${done ? 'ok-text' : 'muted'}` }, done ? `✓ ${e.target.toLocaleString()} reached` : `${pct}% of ${e.target.toLocaleString()}`),
+      h('span', { class: `small ${done ? 'ok-text' : 'muted'}` }, done ? `${e.target.toLocaleString()} reached` : `${pct}% of ${e.target.toLocaleString()}`),
       h('button', { type: 'button', class: 'link-button', 'aria-label': 'Change the word target', onclick: editTarget }, 'Change'));
   };
   function editTarget() {
@@ -132,13 +132,15 @@ async function viewEntry(slug, id) {
       if (md.isRelativeLink(s) && /^images\//.test(s)) setSrc(img, `api/novels/${slug}/files/${s}`);
       else img.removeAttribute('src');
     }
+    const shown = page && page.querySelector('.preview-title');
+    if (shown) shown.textContent = e.title || '';
     if (!src.trim()) preview.append(h('p', { class: 'placeholder' }, 'Your words will appear here, as readers will see them.'));
     words = md.stats(src).words;
     drawStats();
     const lint = md.lint(src);
     fill(problems, lint.length
-      ? h('div', { class: 'panel' }, h('h3', {}, 'Things to look at'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
-      : h('p', { class: 'small ok-text' }, '✓ No problems spotted in the text.'));
+      ? h('div', {}, h('h3', {}, 'Worth a look'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
+      : null);
   };
 
   // ---- typewriter scrolling (focus mode): keep the line being written in the middle of the screen ----
@@ -268,7 +270,7 @@ async function viewEntry(slug, id) {
     h('div', { class: 'find-row find-options' },
       findOption('matchCase', 'findCase', 'Match case'),
       findOption('wholeWord', 'findWord', 'Whole word'),
-      h('a', { class: 'small', href: `#/novel/${slug}/find`, onclick: () => { try { sessionStorage.setItem('osa.find', JSON.stringify({ query: findInput.value, replacement: replaceInput.value, ...findOpts })); } catch {} } }, 'In the whole novel →')));
+      h('a', { class: 'small', href: `#/novel/${slug}/find`, onclick: () => { try { sessionStorage.setItem('osa.find', JSON.stringify({ query: findInput.value, replacement: replaceInput.value, ...findOpts })); } catch {} } }, 'In the whole novel')));
   const showReplace = (on) => { replaceRow.hidden = !on; replaceToggle.setAttribute('aria-expanded', String(on)); };
   const showMatches = (scroll = true) => {
     marks.length = 0;
@@ -344,8 +346,8 @@ async function viewEntry(slug, id) {
   replaceInput.addEventListener('keydown', (ev) => findKeys(ev, () => (ev.ctrlKey || ev.metaKey ? replaceEverything() : replaceCurrent())));
 
   // ---- focus mode: just the words, centred; Esc leaves ----
-  // A toolbar button: an icon and a label (the label hides when the writing pane is narrow).
-  const tool = (name, label, onclick, extra = {}) => h('button', { type: 'button', class: 'tool', 'aria-label': label, title: extra.title || label, onclick, ...extra }, icon(name), h('span', { class: 'tool-label' }, label));
+  // A toolbar button: an icon, with its name for screen readers and as a tooltip.
+  const tool = (name, label, onclick, extra = {}) => h('button', { type: 'button', class: 'tool', 'aria-label': label, title: extra.title || label, onclick, ...extra }, icon(name), h('span', { class: 'sr-only' }, label));
   const focusButton = tool('focus', 'Focus', () => setFocus(!document.body.classList.contains('focus-mode')), { title: 'Focus mode: hide everything but the text', 'aria-pressed': 'false' });
   const typewriterButton = tool('typewriter', 'Typewriter', () => {
     typewriter = !typewriter; setPref('typewriter', typewriter);
@@ -397,9 +399,18 @@ async function viewEntry(slug, id) {
 
   // ---- when can readers read it? ----
   const releaseBox = h('div', {});
+  // The button in the top bar says where the chapter stands; pressing it opens the choices.
+  const stateButton = h('button', { type: 'button', class: 'state', 'aria-expanded': 'false', onclick: () => showSettings(!page.classList.contains('show-settings')) });
+  const drawState = () => {
+    const later = isFuture(e.published);
+    const day = e.published && new Date(e.published).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    fill(stateButton, icon(later ? 'clock' : e.published ? 'check' : 'calendar'), h('span', {}, !e.published ? 'Release' : later ? `Out ${day}` : 'Out'));
+    stateButton.classList.toggle('plain', Boolean(e.published));
+  };
   const drawRelease = () => {
+    drawState();
     const mode = !e.published ? 'draft' : isFuture(e.published) ? 'later' : 'now';
-    const when = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', value: toLocalInput(e.published), oninput: (ev) => { if (ev.target.value) { e.published = fromLocalInput(ev.target.value); markDirty(); } } });
+    const when = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', value: toLocalInput(e.published), oninput: (ev) => { if (ev.target.value) { e.published = fromLocalInput(ev.target.value); markDirty(); drawState(); } } });
     fill(releaseBox,
       radio('rel', mode === 'draft', 'Not yet', () => { e.published = null; markDirty(); drawRelease(); }, 'Keep it as a draft. Drafts are never published.'),
       radio('rel', mode === 'now', mode === 'now' && e.published ? `Published (${fmtDate(e.published)})` : 'Now', () => { e.published = nowLocal(); markDirty(); drawRelease(); }, 'Readers get it the next time you publish.'),
@@ -449,7 +460,7 @@ async function viewEntry(slug, id) {
       h('p', { class: 'hint' }, `Readers get the new text next time you publish. ${e.released.revision ? `This is version ${e.released.revision.number}.` : ''}`),
       field('What did you change? (optional)', text(e.pending, 'note', { max: 500, placeholder: 'Fixed a few typos' })),
       checkbox(e.pending, 'major', 'This changes the story — tell readers it was revised. Leave unticked for typos and small fixes.')) : null,
-    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? ' — notes' : ' — teaser, number, volume, warnings, author’s notes')),
+    h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? 'Notes' : 'Teaser, number, volume, warnings, notes')),
       isNotice ? null : field('Teaser or “previously on…”', text(e, 'summary', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “Wren follows the dotted bridge, and the fox finally speaks.”' }), 'Optional. One or two lines readers see before they open it. Plain text, and keep it spoiler-free.'),
       isNotice ? null : h('div', { class: 'row' },
         field('Number', text(e, 'number', { type: 'number', number: true }), 'Its place in the story. 3.5 puts it between 3 and 4.'),
@@ -477,38 +488,49 @@ async function viewEntry(slug, id) {
     } catch (err) { fail(err); }
   };
 
-  // Phones and tablets: one pane at a time, switched with "Write" / "Preview".
+  // Only the page and the words, until something else is asked for: the preview beside the text (in its
+  // place on a phone), and the settings in a drawer.
   const page = h('div', { class: 'editor-page' });
-  const tabWrite = h('button', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: () => showPane(false) }, 'Write');
-  const tabPreview = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: () => showPane(true) }, 'Preview');
-  const showPane = (show) => {
-    page.classList.toggle('show-preview', show);
-    tabWrite.setAttribute('aria-selected', String(!show));
-    tabPreview.setAttribute('aria-selected', String(show));
-  };
+  const previewButton = h('button', { type: 'button', class: 'plain preview-toggle', title: 'See it as readers will', 'aria-pressed': 'false', onclick: () => showPreview(!page.classList.contains('show-preview')) }, icon('eye'), h('span', {}, 'Preview'));
+  function showPreview(on) {
+    page.classList.toggle('show-preview', on);
+    previewButton.setAttribute('aria-pressed', String(on));
+    if (innerWidth >= 1024) setPref('preview', on);
+  }
+  function showSettings(on) {
+    page.classList.toggle('show-settings', on);
+    stateButton.setAttribute('aria-expanded', String(on));
+    if (on) drawer.focus({ preventScroll: true }); else stateButton.focus({ preventScroll: true });
+  }
+  const drawer = h('aside', { class: 'settings-area', 'aria-label': 'Chapter settings', tabindex: '-1' },
+    h('div', { class: 'drawer-head' }, h('h2', {}, isNotice ? 'About this news' : 'About this chapter'), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the settings', onclick: () => showSettings(false) }, icon('x'))),
+    settings,
+    h('button', { type: 'button', class: 'link-button danger-text', onclick: del }, isNotice ? 'Delete this news' : 'Delete this chapter'));
   fill(page,
     h('section', { class: 'write-area', 'aria-label': 'Write' },
-      h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
-        h('div', { class: 'story-box' }, mirror, area)),
-      h('p', { class: 'hint hide-in-focus' }, 'Leave a blank line between paragraphs. No need to repeat the title at the top. ',
-        h('span', { class: 'keys' }, `${keyName('B')} bold · ${keyName('I')} italic · ${keyName('U')} underline · ${keyName('F')} find · ${keyName('S')} save now`)),
-      picBox),
-    h('section', { class: 'preview-area', 'aria-label': 'Preview' },
-      h('div', { class: 'paper' }, h('div', { class: 'preview-head' }, h('span', { class: 'small muted' }, 'How readers will see it'), readTime), preview)),
-    h('aside', { class: 'settings-area', 'aria-label': 'Chapter settings' }, problems, settings,
-      h('button', { type: 'button', class: 'danger phone-only', onclick: del }, isNotice ? 'Delete this news' : 'Delete this chapter')));
+      h('div', { class: 'sheet' },
+        h('p', { class: 'entry-kind' }, isNotice ? 'News for readers' : entryLabel(e)),
+        titleBox,
+        h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
+          h('div', { class: 'story-box' }, mirror, area)),
+        picBox, problems)),
+    h('section', { class: 'preview-area', 'aria-label': 'Preview' }, h('h2', { class: 'preview-title' }), preview, h('p', { class: 'small muted' }, readTime)),
+    drawer);
+  document.body.classList.add('writing');
+  onPage(document, 'keydown', (ev) => { if (ev.key === 'Escape' && page.classList.contains('show-settings') && !document.querySelector('dialog[open]')) showSettings(false); });
 
   fill($app,
-    h('div', { class: 'crumb' }, h('a', { href: `#/novel/${slug}` }, `← ${proj.novel.title}`)),
-    h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
-    h('div', { class: 'small muted entry-kind' }, isNotice ? 'News for readers' : entryLabel(e)),
-    titleBox,
-    h('div', { class: 'pane-tabs', role: 'tablist', 'aria-label': 'Write or preview' }, tabWrite, tabPreview),
+    h('header', { class: 'editor-top' },
+      h('a', { class: 'back', href: `#/novel/${slug}`, 'aria-label': `Back to ${proj.novel.title}` }, icon('back'), h('span', {}, proj.novel.title)),
+      h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
+      saveStatus(),
+      previewButton,
+      stateButton),
     page,
     leaveFocus,
-    h('div', { class: 'sticky-actions editor-bar' }, saveStatus(),
-      h('span', { class: 'bar-words small muted' }, wordsNow, h('span', { 'aria-hidden': 'true' }, ' · '), sessionWords, todayWords), targetBox,
-      h('span', { class: 'grow' }), h('a', { class: 'button plain', href: `#/novel/${slug}` }, 'Back to chapters'), h('button', { class: 'danger', onclick: del }, 'Delete')));
+    h('div', { class: 'editor-bar' },
+      h('span', { class: 'bar-words small muted' }, wordsNow, h('span', { class: 'session-part' }, ' · ', sessionWords), todayWords), h('span', { class: 'grow' }), targetBox));
+  if (innerWidth >= 1024 && pref('preview', false)) showPreview(true);
   drawRelease();
   drawAccess();
   drawMirror();

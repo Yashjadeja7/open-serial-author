@@ -1,0 +1,53 @@
+/* The front page (start.js decides when it shows). Same tokens and buttons as the app. */
+html:not([data-start='app']) :is(.skip-link, .app-bar, #app) { display: none !important; }
+html[data-start='app'] .welcome { display: none; }
+html:not([data-start='app']) body { padding: 0; }
+.welcome { overflow-x: clip; --side: max(var(--gutter), calc(50vw - 36rem)); }
+.welcome :is(h1, h2) { letter-spacing: -.04em; margin: 0; }
+.welcome h2 { font-size: clamp(2.2rem, 1.2rem + 4.2vw, 4.4rem); line-height: 1; }
+.welcome p { font-size: clamp(1.1rem, 1rem + .4vw, 1.3rem); line-height: 1.45; }
+.w-bar { display: flex; align-items: center; justify-content: space-between; padding: .75rem var(--gutter); background: #86f0b4; }
+.w-bar .brand { color: #111; }
+.w-bar .button { background: rgb(0 0 0 / .1); color: #111; min-height: 44px; }
+
+.w-hero { background: #86f0b4; color: #111; padding: clamp(1.75rem, 5vw, 4.5rem) var(--side) clamp(3rem, 6vw, 5rem); display: grid; gap: 2.5rem; align-items: center; }
+.w-hero > * { min-width: 0; }
+.w-hero h1 { font-size: clamp(2.75rem, 1.4rem + 5.2vw, 5.4rem); line-height: .96; }
+.w-title { display: flex; gap: .6rem; margin-top: 1.75rem; }
+.w-title input { flex: 1; min-width: 0; min-height: 62px; font-size: 1.2rem; font-weight: 600; padding-inline: 1.2rem; background: #fff !important; color: #111; border-color: #fff; }
+.w-title input::placeholder { color: #5f5f64; }
+.w-title input:focus { border-color: #111; }
+.w-title button { min-height: 62px; background: #111; color: #fff; font-size: 1.08rem; padding-inline: 1.5rem; flex: none; }
+.w-title button:hover { background: #333; }
+.w-hero p { margin: .9rem 0 0; }
+.w-covers { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(.75rem, 1.6vw, 1.25rem); }
+.w-covers img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: 10px; box-shadow: 0 14px 34px rgb(0 0 0 / .24); }
+.w-covers img:nth-child(even) { translate: 0 1.5rem; }
+@media (min-width: 60rem) { .w-hero { grid-template-columns: 1.35fr 1fr; gap: 4.5rem; } }
+@media (max-width: 59.99rem) { .w-covers { grid-template-columns: repeat(4, 11rem); justify-content: center; margin-inline: -4rem; } }
+@media (max-width: 30rem) { .w-title { flex-direction: column; } .w-title > * { flex: none; width: 100%; } }
+
+.w-try, .w-examples, .w-asks { padding: clamp(3.5rem, 8vw, 7rem) var(--side); }
+.w-both { display: grid; gap: 2rem; margin-top: 2.5rem; align-items: stretch; }
+.w-type { margin: 0; }
+.w-type textarea { height: 100%; min-height: 20rem; border-radius: 20px; padding: 1.5rem; font: 400 1.15rem/1.7 var(--read); resize: none; }
+.w-phone { width: min(21rem, 100%); height: 36rem; margin: 0 auto; border-radius: 2.2rem; border: 8px solid #111; background: var(--bg); padding: 2.5rem 1.4rem 0; overflow: hidden; box-shadow: 0 24px 60px rgb(0 0 0 / .22); font: 400 1rem/1.65 var(--read); }
+.w-phone p { font: inherit; margin: 0 0 1em; }
+@media (prefers-color-scheme: dark) { .w-phone { border-color: #3a3a40; } }
+@media (min-width: 60rem) { .w-both { grid-template-columns: minmax(0, 1fr) 21rem; gap: 4rem; } }
+
+.w-points { background: #111; color: #fff; padding: clamp(3.5rem, 8vw, 7rem) var(--side); display: grid; gap: 3.5rem; }
+.w-points p { max-width: 44ch; margin: .9rem 0 0; color: #d6d6da; }
+.w-points > div { display: grid; }
+@media (min-width: 60rem) { .w-points > div { grid-template-columns: 1fr 1fr; gap: 4rem; align-items: center; } .w-points p { margin: 0; } }
+.w-examples h2, .w-asks h2 { margin-bottom: 2rem; }
+.w-examples .desk { flex-basis: clamp(10rem, 15vw, 13rem); }
+.w-asks { padding-top: 0; }
+.fold { border-top: 1px solid var(--line); }
+.fold:last-of-type { border-bottom: 1px solid var(--line); }
+.fold summary { font-size: 1.2rem; min-height: 64px; }
+.fold p { margin: 0 0 1.5rem; max-width: 56ch; }
+.w-reader { background: #ffe02e; color: #111; padding: clamp(3rem, 6vw, 5rem) var(--side); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.w-reader .button { background: #111; color: #fff; min-height: 54px; padding-inline: 1.5rem; }
+.w-foot { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; padding: 2rem var(--side); }
+.w-foot a { color: var(--ink); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }

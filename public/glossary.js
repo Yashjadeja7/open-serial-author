@@ -177,7 +177,7 @@ function novelGlossary(proj, data, slug) {
         tools,
         proj.glossary.length
           ? (shown.length ? h('ul', { class: 'gloss-list' }, shown.map(row)) : h('p', { class: 'muted' }, 'No terms match.'))
-          : emptyState('📖', 'No glossary yet', 'Add the characters, places and words your readers might want to look up. Reading apps show them only once their chapter is out.', h('button', { onclick: () => addTerm({}) }, 'Add the first term'))),
+          : emptyState('book', 'No glossary yet', 'Add the characters, places and words your readers might want to look up. Reading apps show them only once their chapter is out.', h('button', { onclick: () => addTerm({}) }, 'Add the first term'))),
       suggestions());
   }
 

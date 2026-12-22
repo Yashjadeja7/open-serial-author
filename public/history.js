@@ -96,7 +96,7 @@ async function openHistory({ slug, id, title, current, restore }) {
     const change = v.words - nowWords;
     const tab = (key, label) => h('button', { type: 'button', 'aria-pressed': String(mode === key), onclick: () => { mode = key; drawDetail(); } }, label);
     fill(detail,
-      h('button', { type: 'button', class: 'link-button back-to-list', onclick: () => { box.classList.remove('showing'); list.querySelector('[aria-current]')?.focus(); } }, '← All versions'),
+      h('button', { type: 'button', class: 'link-button back-to-list', onclick: () => { box.classList.remove('showing'); list.querySelector('[aria-current]')?.focus(); } }, icon('back'), 'All versions'),
       h('div', { class: 'history-head' },
         h('h3', {}, whenText(v.at), v.published ? h('span', { class: 'chip ok' }, 'Published') : null),
         h('p', { class: 'small muted' }, `${REASON_TEXT[v.reason] || 'Saved'} · ${plural(v.words, 'word')}`,

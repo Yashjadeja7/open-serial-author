@@ -6,7 +6,8 @@
 //   node bin/build-web.js [--out dist-web]          READER_APP_URL=… sets the Serial Reader address
 //
 // What goes in:
-//   index.html, app.js, style.css…   the same interface as the local version (from public/)
+//   index.html, app.js, style.css…   the same interface as the local version (from public/), with its
+//                                    fonts/ and the front page's pictures (welcome/)
 //   lib/*.js                         the shared helpers the page uses (lib/page-libs.js lists them)
 //   engine.js                        the app's engine (lib/*.js) wrapped so a browser can load it,
 //                                    with small stand-ins for Node's built-ins (lib/browser/shims.js)
@@ -125,7 +126,7 @@ function filesIn(dir, prefix = '') {
 function main(OUT = DEFAULT_OUT, { readerApp = process.env.READER_APP_URL } = {}) {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(path.join(OUT, 'lib'), { recursive: true });
-  for (const f of fs.readdirSync(path.join(ROOT, 'public'))) fs.copyFileSync(path.join(ROOT, 'public', f), path.join(OUT, f));
+  fs.cpSync(path.join(ROOT, 'public'), OUT, { recursive: true });
   for (const [url, file, name] of PAGE_LIBS) fs.writeFileSync(path.join(OUT, url), wrapForPage(fs.readFileSync(path.join(ROOT, file), 'utf8'), name));
   fs.writeFileSync(path.join(OUT, 'engine.js'), engine());
   fs.copyFileSync(path.join(ROOT, 'lib', 'browser', 'boot.js'), path.join(OUT, 'boot.js'));

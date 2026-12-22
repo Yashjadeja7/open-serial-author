@@ -46,7 +46,7 @@ async function viewFind(slug) {
 
   function drawUndo(lr) {
     fill(undoBox, lr ? h('div', { class: 'notice undo-note' },
-      h('span', {}, h('strong', {}, 'Last replace all: '), quoted(lr.query), ' → ', lr.replacement ? quoted(lr.replacement) : 'removed', ` · ${plural(lr.count, 'time')} in ${plural(lr.chapters.length, 'chapter')} · ${timeAgo(lr.at)}`),
+      h('span', {}, h('strong', {}, 'Last replace all: '), quoted(lr.query), ' to ', lr.replacement ? quoted(lr.replacement) : 'removed', ` · ${plural(lr.count, 'time')} in ${plural(lr.chapters.length, 'chapter')} · ${timeAgo(lr.at)}`),
       h('button', { type: 'button', class: 'plain shrink', onclick: undo }, 'Undo it')) : null);
   }
 
@@ -146,7 +146,7 @@ async function viewFind(slug) {
   replacement.addEventListener('input', () => { save(); if (last) draw(last); });
 
   fill($app,
-    h('div', { class: 'crumb' }, h('a', { href: `#/novel/${slug}` }, `← ${proj.novel.title}`)),
+    h('div', { class: 'crumb' }, h('a', { href: `#/novel/${slug}` }, icon('back'), `${proj.novel.title}`)),
     h('div', { class: 'page-head' }, h('h1', {}, 'Find and replace')),
     h('p', { class: 'hint page-lead' }, `In every chapter, side story and news item of ${quoted(proj.novel.title)}, drafts included. Straight and curly quotes find each other.`),
     h('section', { class: 'panel find-form', role: 'search' },

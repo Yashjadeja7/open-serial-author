@@ -25,7 +25,7 @@ async function viewImport(slug) {
 
   const picker = h('input', { type: 'file', accept: IMPORT_TYPES, class: 'sr-only', id: 'import-file', onchange: () => picker.files[0] && open(picker.files[0]) });
   const drop = h('label', { class: 'import-drop', for: 'import-file' },
-    h('span', { class: 'import-drop-art', 'aria-hidden': 'true' }, '⇪'),
+    h('span', { class: 'import-drop-art', 'aria-hidden': 'true' }, icon('upload')),
     h('strong', {}, 'Choose a manuscript'),
     h('span', { class: 'hint' }, 'or drop it here'),
     h('span', { class: 'small muted' }, 'Word (.docx), e-book (.epub), plain text (.txt), Markdown (.md) or a web page (.html), up to 30 MB.'));
@@ -134,7 +134,7 @@ async function viewImport(slug) {
   }
 
   fill($app,
-    h('div', { class: 'crumb' }, into ? h('a', { href: `#/novel/${slug}` }, `← ${into.novel.title}`) : h('a', { href: '#/' }, '← My novels')),
+    h('div', { class: 'crumb' }, into ? h('a', { href: `#/novel/${slug}` }, icon('back'), `${into.novel.title}`) : h('a', { href: '#/' }, icon('back'), 'My novels')),
     h('div', { class: 'page-head' }, h('h1', {}, into ? 'Import chapters' : 'Import a manuscript')),
     h('p', { class: 'lead import-lead' }, 'Bring in a book you’ve already written. It’s read ', isWeb() ? 'in this browser' : 'on this computer', ' and never sent anywhere. Pictures, scripts and page styles are left out; bold, italics, headings and scene breaks come through.'),
     picker, drop, body, foot);

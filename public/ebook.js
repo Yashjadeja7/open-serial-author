@@ -37,8 +37,8 @@ function openEbook(proj, slug) {
     h('span', {}, h('strong', {}, title), h('span', { class: 'hint' }, hint)));
   const dlg = modal('Download as e-book', h('div', { class: 'ebook-choices' },
     h('p', {}, 'An EPUB file with your cover, chapters, pictures and author notes, in the contents by volume. It opens in Apple Books, Kobo, Google Play Books and Calibre, and on Kindle with “Send to Kindle”.'),
-    choice('published', 'Published chapters', `What readers see: ${free.length === 1 ? '1 chapter' : `${free.length} chapters`} that are out and free.${out.length > free.length ? ` Early-access chapters (${out.length - free.length}) stay out.` : ''}`),
-    choice('everything', 'Everything, drafts included', `All ${story.length === 1 ? 'chapter' : `${story.length} chapters`} with text, for beta readers and editors. Drafts, chapters not out yet and early-access ones are marked. Only share it with people you trust.`)), [
+    choice('published', 'Published chapters', `What readers see: ${free.length === 1 ? 'the one chapter that is' : `the ${free.length} chapters that are`} out and free.${out.length > free.length ? ` Early-access chapters (${out.length - free.length}) stay out.` : ''}`),
+    choice('everything', 'Everything, drafts included', `${story.length === 1 ? 'Your chapter' : `All ${story.length} chapters`}, for beta readers and editors. Drafts, chapters not out yet and early-access ones are marked. Only share it with people you trust.`)), [
     h('button', { type: 'button', class: 'plain', onclick: () => dlg.close() }, 'Cancel'),
     h('button', { type: 'button', onclick: async () => {
       try {

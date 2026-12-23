@@ -2,7 +2,7 @@
 // A novel's Glossary tab (core §10): characters, places, things, groups and terms readers can look up.
 // Each term is published only once the chapter it first appears in is out, so nothing is spoiled.
 // Terms are edited on the page's copy of the novel and saved with it; new ones get their id from the desk.
-/* global h, fill, api, toast, fail, markDirty, flush, picture, fileToBase64, emptyState, plural, entryLabel, isFuture, field, text, select, commaList */
+/* global h, fill, api, toast, fail, markDirty, flush, picture, fitPicture, emptyState, plural, entryLabel, isFuture, field, text, select, commaList */
 
 const TERM_KINDS = [['character', 'Character'], ['place', 'Place'], ['thing', 'Thing'], ['group', 'Group'], ['term', 'Word or idea']];
 const kindName = (k) => (TERM_KINDS.find((x) => x[0] === k) || TERM_KINDS[4])[1];
@@ -86,7 +86,7 @@ function novelGlossary(proj, data, slug) {
       if (!f) return;
       try {
         await flush();
-        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', name: f.name, data: await fileToBase64(f) });
+        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', ...(await fitPicture(f)) });
         t.image = r.name;
         if (!pictures.includes(r.name)) pictures.push(r.name);
         markDirty();

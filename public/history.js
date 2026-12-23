@@ -12,6 +12,7 @@ const REASON_TEXT = {
   tidy: 'Before tidying punctuation',
   restore: 'Before restoring a version',
   import: 'When imported',
+  device: 'Written on another device',
 };
 
 function whenText(iso) {

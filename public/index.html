@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101013" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Write a web novel, chapter by chapter, and publish it as files you own. Free, no account.">
+<meta name="description" content="Write a web novel, chapter by chapter, and publish it as files you own. Free.">
 <title>Writing desk: write your web novel and keep it yours</title>
 <script src="start.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
 <div class="welcome">
   <header class="w-bar">
     <a class="brand" href="./"><img src="icon.svg" alt="" width="30" height="30">Writing desk</a>
-    <a class="button plain" href="#/">Open the desk</a>
+    <span class="row"><button type="button" class="plain" data-part="signin" hidden>Sign in</button><a class="button plain" data-part="open" href="#/">Open the desk</a></span>
   </header>
   <main>
     <section class="w-hero">
@@ -30,7 +30,7 @@
           <input type="text" name="title" maxlength="300" autocomplete="off" aria-label="What’s your story called?" placeholder="What’s it called?">
           <button type="submit">Start writing</button>
         </form>
-        <p>Free, no account. You can rename it later.</p>
+        <p data-part="free">Free. No sign-up to start. You can rename it later.</p>
       </div>
       <div class="w-covers" data-part="covers" aria-hidden="true"></div>
     </section>
@@ -44,7 +44,7 @@
     <section class="w-points">
       <div><h2>Yours, for good.</h2><p>Your novel is a folder of plain files. Move it to another website any day, and your readers come along.</p></div>
       <div><h2>One chapter at a time.</h2><p>Finish a few, pick the dates, and see at a glance how far ahead you are.</p></div>
-      <div><h2>Paid, if you want.</h2><p>Sell early chapters or a membership on your own site. There’s no contract, because there’s nobody to sign one with.</p></div>
+      <div><h2>Paid, if you want.</h2><p>Sell early chapters or a membership on your own site. There’s no contract to sign, and nobody takes a share of your rights.</p></div>
     </section>
     <section class="w-examples">
       <h2>Snoop around someone else’s desk</h2>
@@ -53,7 +53,9 @@
     <section class="w-asks">
       <h2>Fair questions</h2>
       <details class="fold"><summary>Where is my writing kept?</summary><p data-part="where">On your device. Nothing goes online until you upload it yourself.</p></details>
-      <details class="fold"><summary>Do I need a website?</summary><p>Not to write, and not to see your novel in the reading app. To publish it you need any web host that takes plain files. The desk makes the files; you upload them.</p></details>
+      <details class="fold"><summary>Do I need a website?</summary><p data-part="website">Not to write, and not to see your novel in the reading app. To publish it you need any web host that takes plain files. The desk makes the files; you upload them.</p></details>
+      <details class="fold"><summary>Who owns what I write here?</summary><p>You do. Copyright is yours from the moment you write something down, and publishing here changes nothing about that. <a href="#/help/copyright">How that works</a></p></details>
+      <details class="fold"><summary>What if someone copies it?</summary><p>You can have copies taken down. The desk keeps your dated drafts as proof, tells you who to write to, and writes the letter with you. <a href="#/help/copied">What to do</a></p></details>
       <details class="fold"><summary>I’ve already written half of it.</summary><p>Bring it in from Word, an e-book or a text file. The desk finds the chapters for you. <a href="#/import">Import a manuscript</a></p></details>
     </section>
     <section class="w-reader">
@@ -63,7 +65,8 @@
   </main>
   <footer class="w-foot">
     <a href="#/">Open the desk</a>
-    <a href="https://github.com/Yashjadeja7/open-serial">How it works</a>
+    <a href="#/help">How it works</a>
+    <a href="https://yashjadeja7.github.io/open-serial/">Open Serial</a>
     <a href="https://github.com/Yashjadeja7/open-serial-author">Source code</a>
   </footer>
 </div>
@@ -72,8 +75,10 @@
   <nav class="app-nav" aria-label="Main">
     <a href="#/" data-nav=""><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></svg><span>My novels</span></a>
     <a href="#/publish" data-nav="publish"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><span>Publish</span></a>
+    <a href="#/help" data-nav="help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span>Help</span></a>
     <a href="#/profile" data-nav="profile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.925 20.056a6 6 0 0 0-11.851.001"/><circle cx="12" cy="11" r="4"/><circle cx="12" cy="12" r="10"/></svg><span>You</span></a>
   </nav>
+  <span id="account" hidden></span>
   <a class="to-reader" data-reader target="_blank" rel="noopener" href="./"><span>Serial Reader</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
 </header>
 <main id="app" tabindex="-1"></main>
@@ -89,9 +94,15 @@
 <script src="lib/fees.js"></script>
 <script src="lib/cover.js"></script>
 <script src="lib/plan.js"></script>
+<script src="lib/insights.js"></script>
+<script src="lib/rights.js"></script>
+<script src="lib/words.js"></script>
 <script src="icons.js"></script>
 <script src="app.js"></script>
 <script src="look.js"></script>
+<script src="account.js"></script>
+<script src="publish.js"></script>
+<script src="guide.js"></script>
 <script src="welcome.js"></script>
 <script src="home.js"></script>
 <script src="clubs.js"></script>
@@ -99,6 +110,7 @@
 <script src="editor.js"></script>
 <script src="find.js"></script>
 <script src="goals.js"></script>
+<script src="insights.js"></script>
 <script src="readers.js"></script>
 <script src="ebook.js"></script>
 <script src="import.js"></script>

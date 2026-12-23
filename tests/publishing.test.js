@@ -204,7 +204,7 @@ test('author profile: lists every novel newest first, and the novels point back'
   assert.equal(author.keys[0].example, undefined, 'app-only flags are not published');
 });
 
-test('plain-word problems: locked chapter nobody can buy, missing connect, missing alt text', async () => {
+test('plain-word problems: locked chapter nobody can buy, missing connect; a cover without words only gets a reminder', async () => {
   const { store, keysDir } = exampleStore();
   const p = store.getProject('the-cartographers-fox');
   p.novel.offers = [];
@@ -217,7 +217,8 @@ test('plain-word problems: locked chapter nobody can buy, missing connect, missi
   const text = res.problems.filter((x) => x.level === 'error').map((x) => x.message).join('\n');
   assert.match(text, /readers have no way to get it/);
   assert.match(text, /payment host addresses/);
-  assert.match(text, /Describe your cover/);
+  assert.doesNotMatch(text, /Describe your cover/);
+  assert.match(res.problems.filter((x) => x.level === 'warning').map((x) => x.message).join('\n'), /Describe your cover/);
 });
 
 test('pictures: description required, must be added to the novel', async () => {

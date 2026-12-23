@@ -2,7 +2,7 @@
 // What fills the front page (index.html): a cover that draws itself as you type a title, a page you can
 // type on, and the example desks. Everything comes from the app itself (the cover maker, the text
 // renderer) or the examples on disk, so there is nothing here to keep up to date by hand.
-/* global h, fill, md, Covers, picture, api, toast, fail, route, readerApp, hashOf, startNovel, isWeb, ws */
+/* global account, h, fill, md, Covers, picture, api, toast, fail, route, readerApp, hashOf, startNovel, isWeb, ws */
 
 const welcomePart = (name) => document.querySelector(`.welcome [data-part="${name}"]`);
 
@@ -69,5 +69,14 @@ async function drawWelcome() {
   } else words.closest('section').remove();
 
   if (examples.length && !ws.exists) fill(welcomePart('examples'), exampleRow(examples)); else welcomePart('examples').closest('section').remove();
-  if (isWeb()) welcomePart('where').textContent = 'In this browser, on this device. Nothing goes online until you upload it yourself. Clearing the browser’s data clears the desk too, so download a copy now and then.';
+  if (account().available) {
+    // Someone with an account gets one button: their desk is there, not in this browser.
+    const signin = welcomePart('signin');
+    signin.hidden = false;
+    signin.onclick = () => signInSheet('#/');
+    welcomePart('open').hidden = true;
+    const { service } = account();
+    welcomePart('where').textContent = `In this browser at first. Sign in and it’s also in your account at ${service}, saved as you type, and opens on any device. Drafts are yours alone: nothing is public until you press Publish.`;
+    welcomePart('website').textContent = `No. With a free account your novel gets an address of its own, like ${service}/@your-name. If you have a website you can use that instead.`;
+  } else if (isWeb()) welcomePart('where').textContent = 'In this browser, on this device. Nothing goes online until you upload it yourself. Clearing the browser’s data clears the desk too, so download a copy now and then.';
 }

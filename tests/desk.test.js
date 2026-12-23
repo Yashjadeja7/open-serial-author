@@ -8,6 +8,7 @@ const path = require('node:path');
 const { Store } = require('../lib/store');
 const { readZip } = require('../lib/zip');
 const { pack, restore } = require('../lib/desk-copy');
+const History = require('../lib/history');
 const { describeExample } = require('../lib/examples');
 const { exampleStore } = require('./helpers');
 
@@ -29,16 +30,40 @@ test('a copy of the desk brings everything back on an empty one', () => {
   }
 });
 
-test('bringing a copy back never touches a novel that is already here', () => {
+test('bringing a copy back asks before it touches a novel that is already here', () => {
   const { store } = exampleStore();
   const copy = pack(store);
   const [slug] = store.slugs();
   const { entries } = store.getProject(slug);
   store.saveText(slug, entries[0].id, 'Written after the copy was made.');
-  const { added, kept } = restore(store, copy);
-  assert.deepEqual(added, []);
-  assert.equal(kept.length, 1);
-  assert.equal(new Map(store.texts(slug)).get(entries[0].id).trim(), 'Written after the copy was made.');
+  const r = restore(store, copy);
+  assert.deepEqual([r.added, r.kept, r.replaced], [[], [], []]);
+  assert.equal(r.differ.length, 1);
+  assert.ok(r.differ[0].copy.words > r.differ[0].here.words);
+  assert.equal(store.getText(slug, entries[0].id).trim(), 'Written after the copy was made.');
+
+  // Keeping both: a second novel, with an identity and an address of its own.
+  const both = restore(store, copy, { choices: { [slug]: 'both' } });
+  assert.equal(both.added.length, 1);
+  const second = store.slugs().find((s) => s !== slug);
+  assert.notEqual(store.getProject(second).novel.id, store.getProject(slug).novel.id);
+  assert.notEqual(store.getProject(second).novel.address, store.getProject(slug).novel.address);
+
+  // Taking the copy: what was here is in the chapter's History.
+  restore(store, copy, { choices: { [slug]: 'copy' } });
+  assert.notEqual(store.getText(slug, entries[0].id).trim(), 'Written after the copy was made.');
+  assert.ok(store.getData(slug, `versions/${entries[0].id}`).versions.some((v) => v.text.trim() === 'Written after the copy was made.'));
+  assert.equal(restore(store, copy).kept.length, 1, 'the same copy again: nothing to ask');
+});
+
+test('a copy of the desk brings each chapter’s History along', async () => {
+  const { store } = exampleStore();
+  const [slug] = store.slugs();
+  const { id } = store.getProject(slug).entries[0];
+  History.keep(store, slug, id, 'An earlier version.', { reason: 'replace', now: '2026-01-01T00:00:00Z' });
+  const other = emptyStore();
+  restore(other, pack(store));
+  assert.ok(other.getData(slug, `versions/${id}`).versions.some((v) => v.text.trim() === 'An earlier version.'));
 });
 
 test('the seal and the payment host’s keys are not in the copy, and other files are refused', () => {

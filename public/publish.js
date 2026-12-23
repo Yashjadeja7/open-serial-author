@@ -151,7 +151,7 @@ function onlinePart(out) {
       o.changed && !r ? h('section', { class: 'notice changes' }, h('div', {}, h('strong', {}, 'You have changes readers can’t see yet.'), h('p', {}, 'Your readers still have the version from ', fmtDate(o.at), '.')), go('Update')) : null,
       h('section', { class: 'success' },
         h('h2', {}, r ? 'You’re online!' : 'Online'),
-        h('p', {}, r && planned.length ? `${planned.length === 1 ? 'One more chapter comes' : `${planned.length} more releases come`} out by themselves, starting ${fmtDate(planned[0])}. You don’t have to be here.` : `Your page, with everything you’ve published: `, planned.length && r ? null : h('a', { href: site.address, target: '_blank', rel: 'noopener' }, withoutScheme(site.address))),
+        h('p', {}, r && planned.length ? `${planned.length === 1 ? `The next chapter comes out by itself, ${fmtDate(planned[0])}` : `${planned.length} more releases come out by themselves, starting ${fmtDate(planned[0])}`}. You don’t have to be here.` : `Your page, with everything you’ve published: `, planned.length && r ? null : h('a', { href: site.address, target: '_blank', rel: 'noopener' }, withoutScheme(site.address))),
         h('ul', { class: 'live-list' }, live.map(liveNovel))),
       r && (r.held || []).length ? r.held.map((x) => h('div', { class: 'notice warn' }, h('p', {}, `“${x.title}” still has something to fix, so it stayed here:`), problemList(x.problems))) : null,
       r && r.notPlanned.length ? h('div', { class: 'notice warn' }, h('p', {}, `The chapter for ${fmtDate(r.notPlanned[0].from)} can’t go out yet:`), problemList(r.notPlanned[0].problems), h('p', {}, 'Fix it and publish again. Later chapters wait for it.')) : null,

@@ -9,6 +9,8 @@
 const canGoOnline = () => account().available;
 const isOnline = (slug) => Boolean(ws.online.online && (ws.online.novels || []).includes(slug));
 const novelPageUrl = (slug) => (isOnline(slug) ? `${ws.online.address}${slug}/` : null);
+// The novel file where readers' apps find it: in the account, or on the author's own website. null: nowhere yet.
+const liveLink = (slug, address) => ReaderLink.liveNovelLink(novelPageUrl(slug) || address);
 
 // Each: { done, title, why, go: [label, address or function] }
 function stepsFor(n) {

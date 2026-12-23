@@ -538,7 +538,7 @@ async function viewNovel(slug, tab) {
 
 // Everything else you can do with a novel, one tap away instead of on the page.
 function novelMore(proj, slug) {
-  const live = ReaderLink.liveNovelLink(proj.novel.address);
+  const live = liveLink(slug, proj.novel.address);
   const close = (fn) => () => { dlg.close(); if (fn) fn(); };
   const dlg = modal(proj.novel.title, h('div', { class: 'menu' },
     h('a', { href: `#/novel/${slug}/plan`, onclick: close() }, icon('calendar'), h('span', {}, h('strong', {}, 'Schedule'), 'Plan the days your chapters come out')),

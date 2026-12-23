@@ -1,7 +1,7 @@
 'use strict';
 // The home screen: back into the chapter you were writing, your novels as covers, and your writing days.
 // And the start screen for someone with an empty desk. Every part comes from what is on the desk.
-/* global guidePanel, keepSafeLine, account, signedIn, whenText, announceNovels, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
+/* global guidePanel, isOnline, canGoOnline, keepSafeLine, account, signedIn, whenText, announceNovels, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
 
 const kindLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? e.label || 'Side story' : `Chapter ${e.number}`);
 

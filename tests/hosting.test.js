@@ -163,3 +163,23 @@ test('the README links the one-click deploys and lists every host', () => {
   for (const host of ['Vercel', 'Netlify', 'Cloudflare Pages', 'GitHub Pages', 'Docker']) assert.ok(readme.includes(host), host);
   assert.ok(readme.includes('READER_APP_URL'));
 });
+
+test('signing in: the build says who this copy is, and only when it knows its own address', async () => {
+  const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'osa-host-'));
+  const json = (d, f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'));
+  const on = buildWeb(dir(), { app: 'https://desk.example/write/', accounts: 'https://accounts.example/anything' });
+  assert.equal(json(on, 'config.json').accountUrl, 'https://accounts.example/');
+  assert.deepEqual(json(on, 'openserial-client.json'), { spec: '1.0', kind: 'client', client_id: 'https://desk.example/write/openserial-client.json', name: 'Writing desk', website: 'https://desk.example/write/', return_to: ['https://desk.example/write/'] });
+  const off = buildWeb(dir(), { app: null, accounts: undefined });
+  assert.equal(json(off, 'config.json').accountUrl, null, 'without a service, a desk without sign-in');
+  assert.ok(!fs.existsSync(path.join(off, 'openserial-client.json')));
+  assert.equal(json(buildWeb(dir(), { app: null, accounts: 'http://accounts.example/' }), 'config.json').accountUrl, null, 'never without https');
+  // Docker: both can be set when the server starts, without building again.
+  const { at, close } = await serve({ app: 'http://localhost:8080/', accounts: 'https://accounts.example/' });
+  try {
+    assert.equal((await (await fetch(`${at}/config.json`)).json()).accountUrl, 'https://accounts.example/');
+    assert.deepEqual((await (await fetch(`${at}/openserial-client.json`)).json()).return_to, ['http://localhost:8080/']);
+  } finally { await close(); }
+  for (const name of ['ACCOUNTS_URL', 'APP_URL']) assert.ok(read('README.md').includes(name), name);
+  assert.ok(read('.github/workflows/pages.yml').includes('ACCOUNTS_URL'));
+});

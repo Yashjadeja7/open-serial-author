@@ -27,6 +27,8 @@ jobs:
         run: node bin/build-web.js --out dist-web
         env:
           READER_APP_URL: ${{ vars.READER_APP_URL }} # optional repository variable; empty means the public Serial Reader
+          ACCOUNTS_URL: ${{ vars.ACCOUNTS_URL }} # optional: the account service people sign in to; empty means no sign-in
+          APP_URL: ${{ vars.APP_URL }} # this site's own address (needed with ACCOUNTS_URL)
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

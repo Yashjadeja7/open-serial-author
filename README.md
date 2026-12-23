@@ -1,12 +1,20 @@
 # Open Serial writing desk
 
-An app for authors who want to publish a web novel as **files they own**. Write your chapters, choose when each one comes out, and press **Publish**: the app makes a folder you upload to any website. Readers then follow your story in any Open Serial reader app.
+A place to write a web novel and put it online. Write your chapters, choose the day each one comes out, press **Publish**. Your novel gets a web address of its own that anyone can open, and readers can follow it in any Open Serial reading app.
 
-It is also the first real author app for the [Open Serial](https://github.com/Yashjadeja7/open-serial) standard, built to test the standard in practice. It uses every author feature the standard has (see "What it does" below).
+What you publish is a set of ordinary files in an open format, so you can move to another website later and keep your readers.
 
-No accounts, no packages to install, nothing goes online by itself. Your work stays with you until you upload it.
+> **Try it in your browser: [writing-desk-iota.vercel.app](https://writing-desk-iota.vercel.app/)**. No sign-up to start writing.
 
-> **Try it now in your browser: [writing-desk-iota.vercel.app](https://writing-desk-iota.vercel.app/)** (the web version keeps your work in that browser only; for real publishing, run it on your computer with `npm start`). Example novels it published are live on the [Open Serial website](https://yashjadeja7.github.io/open-serial/#try).
+There are three ways to use it. The screens are the same in all three.
+
+| | Where your work is | What Publish does |
+|---|---|---|
+| **In the browser, with an account** | In your account, and on every device you sign in on | Puts the novel online at your own address. Later chapters come out by themselves |
+| **In the browser, without one** | In that browser only | Gives you one ZIP file to upload to your website |
+| **On your computer** (`npm start`) | In a folder on your computer | Makes a folder to upload to your website |
+
+Signing in works when the copy of the desk you use is connected to an account service (see [Accounts](#accounts)). It is also the first author app for the [Open Serial](https://github.com/Yashjadeja7/open-serial) standard, built to test the standard in practice.
 
 ## Why this exists
 
@@ -55,12 +63,16 @@ The classics are public domain. They hold the full text of their first chapters 
 
 ## Using it
 
-1. **Start a novel**: type its name and press Create. You land in chapter 1. Write. Everything else can wait.
-2. **You**: your name and a few lines about you. Then **make your seal** (it proves to readers that the story really comes from you) and **save the backup file** somewhere safe and private.
-3. **About the story** (on your novel's page): add a blurb, cover, age rating and content warnings.
-4. **Release** (top right in a chapter): choose *Not yet*, *Now* or *Later*, and free or early access with a price. **Preview** shows the chapter as readers will see it.
-5. **Publish**: the page checks everything as it opens and makes the folder (in the web version, a ZIP to download). If something needs fixing, it says so in plain words with a *Fix this* link.
-6. **Upload** the folder for each web address to your web host.
+The home page shows these steps for your own novel, ticks them off, and always has a button for the next one.
+
+1. **Write your first chapter.** Type a name for your story and press Create. You land on the first page of chapter 1. Nobody sees it until you say so.
+2. **Say what it's about.** Two or three sentences, and who it's for.
+3. **Give it a cover.** Press the cover to use a picture of yours: choose a file, drop it on the cover, or paste it, then move and zoom it into place. Or keep the one drawn from your title, or design one.
+4. **Put it online.** *Publish* checks everything first. If something needs fixing, it says so in plain words with a *Fix this* link.
+5. **Keep your six words** (with an account) or **a backup file** (without one). They protect your seal, which shows readers' apps that later chapters come from you too.
+6. **Tell someone.** *Copy the link* and send it. They can read in their browser, with no app and no sign-up.
+
+**Help** (top of every page) answers the rest: where your work is kept, who owns your story, what the seal does and doesn't prove, whom to turn to, and what to do if someone copies your story. That last one is a guide: it finds out who hosts the copy, tells you where to complain, and writes the letter for you to check and sign.
 
 ### Writing
 
@@ -87,11 +99,12 @@ Everything saves by itself as you type.
 | Screen | What it's for |
 |---|---|
 | Front page | Name your story, see four covers drawn from the name, try the page. Seen once; `#/about` opens it again |
-| **My novels** | *Keep writing* goes straight back to the last line you wrote; one next step; your novels; your words per day |
-| A novel | Chapters, Schedule, Glossary, About the story, Earnings |
+| **My novels** | *Keep writing* goes straight back to the last line you wrote; the steps from first chapter to first reader; your novels; your words per day |
+| A novel | Chapters, About the story, Schedule, Numbers, Glossary, Earnings. A tab shows up once there is something for it to do |
 | A chapter | The page and the words. Preview, release settings, History, find and focus mode are a tap away |
 | **Publish** | What goes out and what stays private, checked by itself |
-| **You** | Your name and page, your seal, and a copy of everything |
+| **Help** | How it works, your rights, the seal, who to turn to, and *Someone copied my story* |
+| **You** | Your account, your name and page, your seal, and a copy of everything |
 
 Nothing on them is placed by hand: covers, examples, next steps and numbers all come from your work or the examples' own files. Add a folder to `examples/library/` and its author appears on the front page.
 
@@ -111,6 +124,18 @@ The writing desk is connected to [Serial Reader](https://serial-reader-woad.verc
 ### Getting it found
 
 On **Publish**, *Show it in Discover* puts a novel in the public list every copy of Serial Reader shows. The box under it takes a club's code or link. Say it once: the desk asks again by itself until your files are online and the novel is in, and tells you in plain words if something is missing (Discover needs your seal and an age rating). Only the novel's web address is sent. To stay out of every list, tick *Keep it out of clubs and Discover* under *About the story → Your rights*.
+
+### Numbers
+
+Once a novel is online, its **Numbers** tab answers the questions authors ask:
+
+- **How many chapters were opened**, and visits to your page, for a week, a month or since the start, next to the time before.
+- **Where do they stop?** Every chapter as a bar. When a chapter loses many more readers than the ones around it, the page says which. Chapters younger than two weeks are left out of that, since they are still finding readers.
+- **When do they read?** By day and hour, on your clock.
+- **Where do they come from?** Make a link for your newsletter or a post, and see how many visits it brought.
+- **What do they talk about?** The paragraphs with the most comments, when your host runs comments.
+
+These are openings, not people. Nobody is followed around: no cookies, no names, no addresses. A number under 10 shows as "under 10", so nobody can be picked out. The numbers come from where your novel is (your account, or your own host) in the format the standard describes (community §7).
 
 ### Your own host: sales and comments
 
@@ -133,14 +158,31 @@ On a computer the key is kept next to your seal (`~/.open-serial-author/keys/hos
 
 ## The web version
 
-The [live web version](https://writing-desk-iota.vercel.app/) is the same app running entirely in your browser: the same screens, the same publishing engine, the same checks. The differences:
+The [web version](https://writing-desk-iota.vercel.app/) is the same app running entirely in your browser: the same screens, the same publishing engine, the same checks.
 
-- Your work is saved **in that browser only** (its built-in storage). Clearing the browser's data clears it, so download a copy now and then (*You → A copy of everything*), which is also how you move to another browser. *Clear this desk*, there too, empties it on purpose.
-- **Publish** gives you one ZIP file to download, with the same folders the computer version makes, and a preview of each novel's web page.
-- Your seal is made with the browser's built-in signing (most current browsers have it). If a browser can't, the app says so and publishes without a seal.
+- Without an account, your work is saved **in that browser only**. Download a copy now and then (*You → A copy of everything*), which is also how you move to another browser.
+- Two windows open on the same chapter are fine: what you type in both is kept.
+- Your seal is made with the browser's built-in signing. If a browser can't, the app says so and publishes without a seal.
 - The full Open Serial check needs the computer version; the web version runs the basic checks.
 
 To try the web version on your computer: `npm run web`, then open http://localhost:5190/. It is built by `node bin/build-web.js` (no packages) into `dist-web/`, a folder of plain files that works at a domain's root or under a sub-folder without rebuilding (try `node bin/serve-web.js --base /open-serial-author/`).
+
+## Accounts
+
+The desk has no account service of its own. It signs in to any Open Serial account service: the reference one is `provider/` in the [open-serial](https://github.com/Yashjadeja7/open-serial/tree/main/provider) repository, which you can run yourself.
+
+To connect one, set `ACCOUNTS_URL` when you build (or `config.json` afterwards) and make sure the build knows its own address (`APP_URL`; Vercel and Netlify tell it by themselves). The build then writes `openserial-client.json`, a small public file that tells the account service who this app is and where to send people back. There is nothing to register and no secret to keep. Without `ACCOUNTS_URL` the desk works as before, and never mentions accounts.
+
+What an account gives an author:
+
+- **The whole desk on every device**, drafts and history included. It is saved in the browser first and sent a few seconds later, so a lost connection never stops you. Changes made on two devices are put together: different paragraphs both stay, and if the same sentence was changed twice, both versions are kept in History.
+- **One-press publishing** at an address like `accounts.example/@your-name/your-novel/`.
+- **Chapters that come out by themselves.** The desk prepares and seals each planned release on your device; the service only shows the right one at the right time. It never has your open seal, and it answers "not found" for a chapter until its day.
+- **Numbers.**
+
+The seal goes into the account only if you lock it with six words, which are made and used in your browser and never sent. Whoever runs the service can't use your seal, and can't recover the words either. The service can read your drafts, as any online editor can; if you'd rather nobody could, use the version on your computer.
+
+*You → Sign out* leaves nothing of the desk in that browser.
 
 ## Host it anywhere
 
@@ -163,11 +205,13 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 | Setting | Where to set it | What it does |
 |---|---|---|
 | `READER_APP_URL` | Your host's environment variables when it builds (on GitHub Pages, a repository variable); `docker run -e`; or before `npm start` | The Serial Reader app that *Preview in Serial Reader* and *Open in Serial Reader* use. Default: `https://serial-reader-woad.vercel.app/`. Must be `https` (or `http://localhost` for testing) |
+| `ACCOUNTS_URL` | The same places | The account service people sign in to (see [Accounts](#accounts)). Without it, a desk without sign-in. In `config.json` it is `accountUrl` |
+| `APP_URL` | The same places; Vercel and Netlify don't need it | This copy's own address, for example `https://desk.example/`. Signing in works only there |
 | `CLUBS_URL` | The same places | The club service behind *Get it found*. Without it, the public one. In `config.json` it is `clubsUrl` |
 | `config.json` | `dist-web/config.json`, after building or uploading | Holds `readerAppUrl`, read each time the app starts. Edit it on your host to change the reader app without rebuilding |
 | `PORT`, `HOST`, `WEB_BASE` | `bin/serve-web.js` and Docker | Where the small server listens (default `127.0.0.1:5190`; `0.0.0.0:8080` in Docker) and the sub-folder it serves under (default `/`). `READER_APP_URL` set here replaces the one in `config.json` |
 
-**Where the work is kept.** Wherever it is hosted, the web version saves each writer's work in their own browser only. The host just serves the app's files; no chapter ever reaches it. That also means work follows you to another browser or device only as a downloaded copy, and clearing the browser's data clears it. To keep your work in a folder you can back up, use the computer version (`npm start`), which only ever listens on your own computer and is not meant to be hosted.
+**Where the work is kept.** The host of the web version only serves the app's files; no chapter ever reaches it. Work is in each writer's browser, and in their account if they have one. To keep your work in a folder of your own, use the computer version (`npm start`), which only listens on your own computer and is not meant to be hosted.
 
 **One header policy.** The security headers are written once, in `lib/web-headers.js`: a strict Content Security Policy (scripts only from the app itself; requests only to the app and, for *Readers & money*, to https addresses and test hosts on your computer), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-cache`, so browsers always check for a newer copy. The page loads its scripts as `app.js?v=<version>`, so after an update no browser or host cache can mix old and new files. `vercel.json`, `_headers`, the `<meta>` tag and `bin/serve-web.js` all use the same list, and a test checks that they match.
 
@@ -186,6 +230,8 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 You can change these with `AUTHOR_WORKSPACE` and `AUTHOR_KEYS`, and the port with `PORT`.
 
 ## Chapters that come out later
+
+With an account, chapters come out on their day by themselves. The rest of this section is for a website of your own.
 
 Websites can't release a chapter on their own: someone has to publish again when the time comes. The Publish page tells you when the next chapter is due. You can also let the computer do it, by running this with your computer's task scheduler and uploading the result:
 
@@ -244,9 +290,16 @@ Plain HTML, CSS and JavaScript, and a small Node server (`server.js`) that only 
 | `lib/keys.js` | Makes, stores and restores the secret seal, always outside the workspace |
 | `lib/images.js` | Removes hidden details (camera, dates, GPS location, file paths) from pictures, without re-compressing them |
 | `lib/zip.js`, `lib/bundle.js` | The download copy (ZIP), checking it like a reader app, and its magnet link |
+| `lib/browser/account.js`, `lib/sign-in.js` | The author's account: signing in, saving the desk, putting novels online, reading the numbers; and the file that says who this app is |
+| `lib/desk-sync.js` | A desk as a list of files, and putting two changed copies together without losing a word |
+| `lib/releases.js` | Every planned release, built and sealed ahead of time, for the account to show on its day |
+| `lib/keyring.js` | Making a seal, by itself the first time something is published |
+| `lib/insights.js` | The sums behind *Numbers*: periods, where readers stop, their hours on your clock |
+| `lib/rights.js`, `lib/proof.js` | The guide for a copied story and its letters; the dated proof file |
+| `lib/pages.js` | The public web pages of a novel and an author |
 | `lib/vendor/` | Reference code copied unchanged from the standard's repo |
 | `lib/browser/` | The web version: small stand-ins for Node's built-ins (`shims.js`), storage and seal in the browser (`env.js`), start-up (`boot.js`) |
-| `public/` | The app you see: `start.js` (front page or app), `welcome.js` (the front page), `home.js` (My novels, starting a novel), `look.js` (covers and their colours), `icons.js` (the icon set), `app.js` (helpers, novels, You, publishing), `editor.js` (the chapter editor), `find.js` (find and replace in the whole novel), `history.js` (a chapter's History), `goals.js` (*Your writing*: goal, streaks and the words-per-day chart), `readers.js` (*Readers & money*: your own host), `ebook.js` (*Download as e-book*), `import.js` (*Import a manuscript*), `cover.js` (*Make a cover*), `plan.js` (the *Schedule* tab), `glossary.js` (the *Glossary* tab) |
+| `public/` | The app you see: `start.js` (front page or app), `welcome.js` (the front page), `home.js` (My novels, starting a novel), `look.js` (covers and their colours), `icons.js` (the icon set), `app.js` (helpers, novels, You), `account.js` (signing in, the seal, the six words), `publish.js` (the Publish page), `guide.js` (the steps, Help and *Someone copied my story*), `insights.js` (Numbers), `editor.js` (the chapter editor), `find.js` (find and replace in the whole novel), `history.js` (a chapter's History), `goals.js` (*Your writing*: goal, streaks and the words-per-day chart), `readers.js` (*Readers & money*: your own host), `ebook.js` (*Download as e-book*), `import.js` (*Import a manuscript*), `cover.js` (*Make a cover*), `plan.js` (the *Schedule* tab), `glossary.js` (the *Glossary* tab) |
 | `bin/export.js` | Publish from the command line (`npm run publish-due`) |
 | `bin/build-web.js`, `bin/serve-web.js` | Make the web version (`dist-web/`), and serve it with the right headers (locally or in Docker) |
 | `vercel.json`, `netlify.toml`, `Dockerfile`, `.github/workflows/pages.yml` | Hosting the web version (see [Host it anywhere](#host-it-anywhere)) |
@@ -259,7 +312,7 @@ The full format check uses the validator from the standard's repo, found next to
 npm test
 ```
 
-129 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing), and History (a version every five minutes of writing and before big changes, the newest kept, published versions marked, comparing word by word), and the writing journal (growth per chapter per day, cuts never negative, replacing and restoring not counted, streaks that survive an unfinished today, goals). And your own host: its addresses in the story file (also for a free novel in a sub-folder), locked chapters and their cleaned pictures only in the private folder (which may never sit inside the export, and is emptied when the host is removed), reported numbers, the same public and private files from the web version, and a story file the standard's validator accepts. And Readers & money against a pretend host: the admin key kept by the platform and never sent back to the page, money counted by the author's own days and time zone, supporters by level, leak warnings first, answers and moderation sent to the right addresses (and ids that can't reach any other), *Use these numbers* ending up in the story file, and plain words for a wrong key, a host that can't be reached and a novel it doesn't have. And the e-book: only what readers see (or everything, marked), in story order, with the cover, notes and pictures without hidden details, the same bytes every time and from the web version. And the glossary: the worked example lists six terms and keeps the Guild back until chapter 5 is out (nothing about it in any public file), related links only to listed terms, the article and picture published (and cleaned) and in the bundle, the spec's validator accepts it, the page can't invent ids, bad kinds, chapters or pictures, unfinished terms wait with a reason, and names are found case-aware, with either apostrophe, and in scripts without spaces. And the schedule: a weekly novel's pace, buffer, next slot and suggestion, that a usual weekday is kept, that a 300-word draft isn't counted as ready, the month calendar in three time zones with weeks starting on Monday or Sunday, and that the page's copy gives the same answers. And covers: every style and palette draws a well-formed SVG with nothing that runs or loads, the same every time and from the page's copy, long titles and titles in Arabic, Devanagari, Thai, Japanese and Cyrillic stay inside the cover with nothing dropped (spacing only where the script allows it, right-to-left titles on the right, a hyphen where a word is broken), words and colours can't break out of the file, and a made cover is published and becomes the e-book's cover. And small prices: what typical card fees and a host's own fees (its platform and payment parts, its smallest payment) leave of a price in dollars, euros, pounds, rupees, yen, rupiah and pesos, and the desk falling back to typical fees whenever the host can't be asked. And importing: the DEFLATE reader matches Node's on random data and stops a 40 MB zip bomb, ZIP paths out of the archive are ignored, Word files (styles, headings, runs, tables of contents, deleted text, pictures), e-books (spine order, scripts and styles dropped) and text files (Windows and UTF-16 encodings, chapter lines but not sentences that start with a number) come through as written, saved chapters are drafts with an *import* version in History and nothing in the journal, and the web version reads the same files the same way. And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
+160 tests: ids, money, ZIP, seals, scheduling at many times, revisions, archives, the profile list, plain-word problems, the download copy (including tampering), identical signatures to the standard's tool, removing hidden details from JPEG, PNG, WebP, GIF and SVG pictures (with GPS locations), hiding the time zone, licences and rights contacts, every example passing the standard's validator, and the web version: its stand-ins match Node exactly, and its engine, run with nothing but what a browser has, publishes byte-for-byte the same files as the computer version (sealed with the browser's own signing). Also the editor's helpers: tidy punctuation on tricky cases (quotes next to style markers, escapes, pictures, web addresses, feet and inches) and on every example chapter without changing how any of them reads, bold/italic/underline on and off, and find and replace (in one chapter and across a whole novel, with Undo that never overwrites later writing), and History (a version every five minutes of writing and before big changes, the newest kept, published versions marked, comparing word by word), and the writing journal (growth per chapter per day, cuts never negative, replacing and restoring not counted, streaks that survive an unfinished today, goals). And your own host: its addresses in the story file (also for a free novel in a sub-folder), locked chapters and their cleaned pictures only in the private folder (which may never sit inside the export, and is emptied when the host is removed), reported numbers, the same public and private files from the web version, and a story file the standard's validator accepts. And Readers & money against a pretend host: the admin key kept by the platform and never sent back to the page, money counted by the author's own days and time zone, supporters by level, leak warnings first, answers and moderation sent to the right addresses (and ids that can't reach any other), *Use these numbers* ending up in the story file, and plain words for a wrong key, a host that can't be reached and a novel it doesn't have. And the e-book: only what readers see (or everything, marked), in story order, with the cover, notes and pictures without hidden details, the same bytes every time and from the web version. And the glossary: the worked example lists six terms and keeps the Guild back until chapter 5 is out (nothing about it in any public file), related links only to listed terms, the article and picture published (and cleaned) and in the bundle, the spec's validator accepts it, the page can't invent ids, bad kinds, chapters or pictures, unfinished terms wait with a reason, and names are found case-aware, with either apostrophe, and in scripts without spaces. And the schedule: a weekly novel's pace, buffer, next slot and suggestion, that a usual weekday is kept, that a 300-word draft isn't counted as ready, the month calendar in three time zones with weeks starting on Monday or Sunday, and that the page's copy gives the same answers. And covers: every style and palette draws a well-formed SVG with nothing that runs or loads, the same every time and from the page's copy, long titles and titles in Arabic, Devanagari, Thai, Japanese and Cyrillic stay inside the cover with nothing dropped (spacing only where the script allows it, right-to-left titles on the right, a hyphen where a word is broken), words and colours can't break out of the file, and a made cover is published and becomes the e-book's cover. And small prices: what typical card fees and a host's own fees (its platform and payment parts, its smallest payment) leave of a price in dollars, euros, pounds, rupees, yen, rupiah and pesos, and the desk falling back to typical fees whenever the host can't be asked. And importing: the DEFLATE reader matches Node's on random data and stops a 40 MB zip bomb, ZIP paths out of the archive are ignored, Word files (styles, headings, runs, tables of contents, deleted text, pictures), e-books (spine order, scripts and styles dropped) and text files (Windows and UTF-16 encodings, chapter lines but not sentences that start with a number) come through as written, saved chapters are drafts with an *import* version in History and nothing in the journal, and the web version reads the same files the same way. And hosting: every host's file carries the same headers, the built folder works under any path, the small server sends the headers at the root and under a sub-folder, and the Serial Reader handoff (blocked windows, messages from the wrong window or site, a reader that fails or never answers, and a preview copy that never holds drafts or early-access chapters).
 
 ## Testing with a reader app
 

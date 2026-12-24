@@ -2,7 +2,7 @@
 // A novel's Schedule tab: the next release and a countdown, chapters ready ahead (the buffer), how
 // often chapters come out, words, and a month calendar to see and plan releases on.
 // The sums are in lib/plan.js (window.Plan); days are this device's calendar, like the writing journal.
-/* global Plan, h, fill, toast, fail, localDay, toLocalInput, fromLocalInput, markDirty, flush, plural */
+/* global Plan, h, fill, toast, fail, localDay, toLocalInput, fromLocalInput, markDirty, flush, plural, signedIn, goOnline, ws, checkbox */
 
 // The first day of the week where the author lives (Monday unless the language says otherwise).
 function weekStart() {
@@ -70,7 +70,9 @@ function novelSchedule(proj, data, slug) {
     markDirty();
     try {
       await flush();
-      toast(`${e.title || shortLabel(Plan.label(e))} comes out ${dayName(planDay(at))}, ${clock(at)}.`);
+      const says = `${e.title || shortLabel(Plan.label(e))} comes out ${dayName(planDay(at))}, ${clock(at)}.`;
+      // The account brings it out by itself, so it has to know the day.
+      if (signedIn() && ws.online.online) { const r = await goOnline(); toast(r.ok ? says : 'Something needs fixing first.', r.ok ? undefined : { label: 'Show me', go: '#/publish' }); } else toast(says);
       picked = planDay(at);
       ym = picked.slice(0, 7);
       draw();
@@ -197,7 +199,8 @@ function novelSchedule(proj, data, slug) {
         h('h2', { id: 'plan-title' }, 'Release plan'),
         tiles(s),
         ...advice(s)),
-      calendar(s));
+      calendar(s),
+      h('section', { class: 'panel' }, checkbox(proj.novel, 'hide_upcoming', 'Keep my planned days to myself'), h('p', { class: 'hint' }, 'Reading apps can show “Next chapter on Friday”. They never get its title or text before the day.')));
   }
   draw();
   // Keep the countdown current while the tab is open.

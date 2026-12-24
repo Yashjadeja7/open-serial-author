@@ -95,8 +95,8 @@ const env = {
     backupSeed: (publicKey) => keys.backupText(KEYS_DIR, publicKey),
     import: (seed) => keys.importKey(KEYS_DIR, seed, store.dir),
   },
-  prepare: (now, workspace) => prepare(store, { now, keysDir: KEYS_DIR, workspace }),
-  publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR, privateDir: PRIVATE_DIR }),
+  prepare: (now, workspace) => prepare(store, { now, keysDir: KEYS_DIR, workspace, readerApp: env.readerAppUrl }),
+  publish: (now) => publish(store, { now, keysDir: KEYS_DIR, outDir: EXPORT_DIR, privateDir: PRIVATE_DIR, readerApp: env.readerAppUrl }),
   exportFile: (rel) => readIf(within(EXPORT_DIR, rel)),
   verifyBundle,
   // Show the export folder (or the locked chapters' folder) in the computer's file manager.

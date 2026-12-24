@@ -3,8 +3,8 @@
 // Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
-/* global md, icon, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
-   markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
+/* global standing, known, request, loadWs, drawChrome, ws,  publishFromHere, signedIn, account, putBack, plural:writable, pictureDrop, fitPicture, takeChanges:writable, md, icon, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
+   markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, entryName, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -14,10 +14,16 @@ const setPref = (k, v) => { try { localStorage.setItem(`osa.${k}`, JSON.stringif
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 // Replace part of the text the way typing would, so the browser's own Undo (Ctrl+Z) still works.
+let typingInto = false;
 function typeInto(area, from, to, insert) {
+  typingInto = true;
+  try { replaceRange(area, from, to, insert); } finally { typingInto = false; }
+}
+function replaceRange(area, from, to, insert) {
   area.focus();
   area.setSelectionRange(from, to);
-  if (!document.execCommand || !document.execCommand('insertText', false, insert)) {
+  if (from === to && !insert) return;
+  if (!document.execCommand || !document.execCommand(insert ? 'insertText' : 'delete', false, insert)) {
     area.setRangeText(insert, from, to, 'end');
     area.dispatchEvent(new Event('input'));
   }
@@ -31,7 +37,7 @@ async function viewEntry(slug, id) {
   const isNotice = e.type === 'notice';
   e.notes = e.notes || [];
   e.pending = e.pending || {};
-  const wasReleased = Boolean(e.released); // readers already have a version of it
+  const wasReleased = () => Boolean(e.released); // readers already have a version of it
 
   let textDirty = false;
   // Words changed by restoring, replacing or tidying since the last save: not counted as writing today.
@@ -40,20 +46,50 @@ async function viewEntry(slug, id) {
   saver = async () => {
     const sendText = textDirty;
     textDirty = false;
-    await api('PUT', `api/novels/${slug}`, proj);
+    if (JSON.stringify(proj) !== savedProj) { const now = JSON.stringify(proj); await api('PUT', `api/novels/${slug}`, proj); savedProj = now; }
     if (!sendText) return;
     const n = notTyped;
     notTyped = 0;
-    const r = await api('PUT', `api/novels/${slug}/texts/${id}`, { text: area.value, day: localDay(), notTyped: n }).catch((err) => { textDirty = true; notTyped += n; throw err; });
+    const sent = area.value;
+    const r = await api('PUT', `api/novels/${slug}/texts/${id}`, { text: sent, day: localDay(), notTyped: n }).catch((err) => { textDirty = true; notTyped += n; throw err; });
     drawToday(r);
+    savedText = sent;
+    drawState();
+    // Someone (you, in another tab or on another device) changed other parts of it: the desk put both together.
+    if (typeof r.text === 'string' && r.text !== sent) incoming(sent, r.text);
   };
+  let savedProj = JSON.stringify(proj);
+  t.text = t.text.replace(/\n+$/, ''); // so typing at the end goes on in the last paragraph
+  let savedText = t.text;
+  // Text that arrived from another tab or device. What was typed here since it was sent stays.
+  function incoming(base, text) {
+    const url = `api/novels/${slug}/texts/${id}`;
+    const bare = (x) => x.replace(/\n+$/, ''); // the file ends with a line break; the page only has the ones you typed
+    if (bare(area.value) === bare(text)) { known.set(url, text); return; }
+    // Still typing: the next save says it started from `base`, so the desk brings both together.
+    if (bare(area.value) !== bare(base)) { known.set(url, base); textDirty = true; markDirty(); return; }
+    known.set(url, text);
+    base = area.value;
+    text = bare(text) + /\n*$/.exec(base)[0];
+    const at = area.selectionStart;
+    let same = 0;
+    while (same < at && base[same] === text[same]) same++;
+    const caret = same === at ? at : Math.max(0, text.length - (base.length - at));
+    area.value = text;
+    if (document.activeElement === area) area.setSelectionRange(caret, caret);
+    drawMirror(); refresh();
+  }
 
-  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; page.querySelector('.preview-title').textContent = e.title || ''; } });
+  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { drawHeading(); page.querySelector('.preview-title').textContent = e.title || ''; } });
   titleBox.setAttribute('aria-label', isNotice ? 'Headline' : 'Chapter title');
-  const heading = h('span', {}, e.title);
+  const heading = h('h1', { class: 'sr-only' });
+  const kindLine = h('p', { class: 'entry-kind' });
+  // The small line above the title, unless the title says the same (“Chapter 3”).
+  const drawHeading = () => { heading.textContent = entryName(e); kindLine.textContent = isNotice ? 'News for readers' : entryLabel(e); kindLine.hidden = !isNotice && e.title === entryLabel(e); };
+  drawHeading();
 
-  // The writing box. A copy of the text sits behind it (transparent): it makes the box grow with the
-  // text, and shows where things are (search matches, the caret for typewriter scrolling).
+  // The writing box. What you see is a copy of the text behind it: bold looks bold there and its marks fade back,
+  // the box grows with it, and it shows where things are (search matches, the caret for typewriter scrolling).
   const area = h('textarea', { class: 'story', spellcheck: 'true', 'aria-label': isNotice ? 'News text' : 'Chapter text', placeholder: 'Start writing here…' }, t.text);
   const mirror = h('div', { class: 'story-mirror', 'aria-hidden': 'true' });
   const marks = []; // [{ start, end, current }] to show behind the text (find and replace fills this)
@@ -63,11 +99,25 @@ async function viewEntry(slug, id) {
     const caret = withCaret ? area.selectionEnd : -1;
     const kids = [];
     let at = 0;
+    const looks = Editing.styled(v);
+    let n = 0;
+    const words = (from, to) => {
+      const parts = [];
+      while (n < looks.length && looks[n].end <= from) n++;
+      for (let k = n; k < looks.length && looks[k].start < to; k++) {
+        const [a, z] = [Math.max(from, looks[k].start), Math.min(to, looks[k].end)];
+        if (a > from) parts.push(v.slice(from, a));
+        parts.push(h('span', { class: looks[k].cls }, v.slice(a, z)));
+        from = z;
+      }
+      if (from < to) parts.push(v.slice(from, to));
+      return parts;
+    };
     const plain = (to) => {
-      if (caret >= at && caret <= to) { kids.push(v.slice(at, caret), (caretMark = h('span', { class: 'caret' })), v.slice(caret, to)); } else kids.push(v.slice(at, to));
+      if (caret >= at && caret <= to) { kids.push(...words(at, caret), (caretMark = h('span', { class: 'caret' })), ...words(caret, to)); } else kids.push(...words(at, to));
       at = to;
     };
-    for (const m of marks) { plain(m.start); kids.push(h('mark', { class: m.current ? 'current' : null }, v.slice(m.start, m.end))); at = m.end; }
+    for (const m of marks) { plain(m.start); kids.push(h('mark', { class: m.current ? 'current' : null }, words(m.start, m.end))); at = m.end; }
     plain(v.length);
     kids.push('\u200b'); // so a last empty line still has height
     fill(mirror, kids);
@@ -138,7 +188,8 @@ async function viewEntry(slug, id) {
     words = md.stats(src).words;
     drawStats();
     const lint = md.lint(src);
-    fill(problems, lint.length
+    const loose = Editing.looseLines(src);
+    fill(problems, loose > 1 ? h('div', { class: 'notice slim' }, h('span', {}, 'Some lines here will run together for readers. The preview shows how.'), h('button', { type: 'button', class: 'plain', onclick: () => { const to = Editing.spreadLines(area.value); typeInto(area, 0, area.value.length, to); toast(`Every line is its own paragraph now. ${keyName('Z')} puts it back.`); } }, 'Make each line a paragraph')) : null, lint.length
       ? h('div', {}, h('h3', {}, 'Worth a look'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
       : null);
   };
@@ -190,17 +241,55 @@ async function viewEntry(slug, id) {
     area.setSelectionRange(a, a + out.length);
   };
   const picDesc = h('input', { type: 'text', placeholder: 'e.g. “A hand-drawn map of the river with four bridges”' });
-  const picFile = h('input', { type: 'file', accept: 'image/*' });
+  let picFile = null;
+  const picShown = h('div', {});
+  const pickPicture = (f) => {
+    picFile = f;
+    picBox.hidden = false;
+    if (!f) return fill(picShown, pictureDrop(pickPicture));
+    const u = URL.createObjectURL(f);
+    fill(picShown, h('img', { class: 'picked', src: u, alt: '', onload: () => URL.revokeObjectURL(u) }), h('button', { type: 'button', class: 'link-button', onclick: () => pickPicture(null) }, 'Choose another'));
+    picDesc.focus();
+  };
+  // Drop or paste a picture straight into the chapter.
+  const pictureIn = (list) => (isNotice ? null : [...(list || [])].find((x) => /^image\//.test(x.type)));
+  area.addEventListener('paste', async (ev) => {
+    const clip = ev.clipboardData;
+    if (!clip) return;
+    const plain = clip.getData('text/plain');
+    const f = pictureIn(clip.files);
+    if (f && !plain) { ev.preventDefault(); return pickPicture(f); }
+    if (!plain.includes('\n') && !/<(i|em|b|strong|u)\b|font-(style|weight)/i.test(clip.getData('text/html'))) return; // a few plain words: as they are
+    ev.preventDefault();
+    // From Word, Google Docs or a web page: its paragraphs, italics and scene breaks come along.
+    let insert = Editing.pasted(plain);
+    const html = clip.getData('text/html');
+    if (html && html.length < 5e6) try { insert = (await api('POST', 'api/import/read', { name: 'pasted.html', data: await fileToBase64(new Blob([html])) })).blocks.join('\n\n'); } catch { /* the plain words, then */ }
+    if (!insert.includes('\n\n') || !area.isConnected) insert = insert.trim();
+    typeInto(area, area.selectionStart, area.selectionEnd, insert);
+  });
+  // Enter starts a new paragraph; Shift+Enter only a new line (lib/editing.js).
+  let shift = false;
+  area.addEventListener('keydown', (ev) => { shift = ev.shiftKey; });
+  area.addEventListener('beforeinput', (ev) => {
+    const enter = ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph';
+    if ((!enter && ev.inputType !== 'deleteContentBackward') || typingInto) return;
+    const { selectionStart: a, selectionEnd: b, value: v } = area;
+    const r = enter ? Editing.enterAt(v, a, b, { shift }) : Editing.backAt(v, a, b);
+    if (!r && !enter) return;
+    ev.preventDefault();
+    if (r) typeInto(area, r.from, r.to, r.insert);
+  });
+  area.addEventListener('drop', (ev) => { const f = pictureIn(ev.dataTransfer && ev.dataTransfer.files); if (f) { ev.preventDefault(); pickPicture(f); } });
   const picBox = h('div', { class: 'panel', hidden: true },
-    h('h3', {}, 'Add a picture'), field('Picture', picFile, 'A picture file under 2 MB.'), field('Describe it in words', picDesc, 'Needed: read aloud to readers who can’t see it.'),
+    h('h3', {}, 'Add a picture'), picShown, field('What’s in it?', picDesc, 'Read aloud to readers who can’t see it.'),
     h('div', { class: 'row' }, h('button', { class: 'shrink', onclick: async () => {
-      const f = picFile.files[0];
-      if (!f) return toast('Choose a picture first');
-      if (!picDesc.value.trim()) { picDesc.focus(); return toast('Please describe the picture in a few words'); }
+      if (!picFile) return toast('Choose a picture first');
+      if (!picDesc.value.trim()) { picDesc.focus(); return toast('Say what’s in the picture, in a few words'); }
       try {
-        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', name: f.name, data: await fileToBase64(f) });
+        const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', ...(await fitPicture(picFile)) });
         insertLine(`![${picDesc.value.trim().replace(/[[\]]/g, '')}](${r.name})`)();
-        picBox.hidden = true; picDesc.value = ''; picFile.value = '';
+        picBox.hidden = true; picDesc.value = ''; picFile = null;
       } catch (err) { fail(err); }
     } }, 'Add to the text'), h('button', { class: 'plain shrink', onclick: () => { picBox.hidden = true; } }, 'Cancel')));
 
@@ -372,7 +461,7 @@ async function viewEntry(slug, id) {
       tool('heading', 'Heading', prefixLines('# ')),
       tool('scene', 'Scene break', insertLine('* * *')),
       tool('letter', 'Letter or message', prefixLines('> '), { title: 'A set-apart block: letters, signs, messages, status windows' }),
-      isNotice ? null : tool('picture', 'Picture', () => { picBox.hidden = false; picFile.focus(); })),
+      isNotice ? null : tool('picture', 'Picture', () => { pickPicture(picFile); picBox.scrollIntoView({ block: 'nearest' }); })),
     h('div', { class: 'tool-group' },
       tool('find', 'Find', () => (findBar.hidden ? openFind() : closeFind()), { title: `Find and replace (${keyName('F')})` }),
       tool('tidy', 'Tidy', tidyNow, { title: 'Tidy punctuation: curly quotes, em dashes and ellipses' }),
@@ -399,23 +488,77 @@ async function viewEntry(slug, id) {
 
   // ---- when can readers read it? ----
   const releaseBox = h('div', {});
+  const thing = isNotice ? 'news' : 'chapter';
+  const behind = () => (data.behind || []).includes(id) || textDirty || (savedText !== t.text && standing(e) === 'out');
+  let picking = null; // 'now' or 'later', while the author decides about a draft
+  // A chapter that should come out before this one but hasn't yet.
+  const before = () => (isNotice ? null : proj.entries.filter((x) => x.id !== e.id && x.type !== 'notice' && typeof x.number === 'number' && x.number < e.number && ['draft', 'planned'].includes(standing(x))).sort((a, b) => a.number - b.number)[0]);
   // The button in the top bar says where the chapter stands; pressing it opens the choices.
   const stateButton = h('button', { type: 'button', class: 'state', 'aria-expanded': 'false', onclick: () => showSettings(!page.classList.contains('show-settings')) });
   const drawState = () => {
-    const later = isFuture(e.published);
+    const at = standing(e);
     const day = e.published && new Date(e.published).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    fill(stateButton, icon(later ? 'clock' : e.published ? 'check' : 'calendar'), h('span', {}, !e.published ? 'Release' : later ? `Out ${day}` : 'Out'));
-    stateButton.classList.toggle('plain', Boolean(e.published));
+    const [pic, words, quiet] = at === 'draft' ? ['upload', 'Publish'] : at === 'planned' ? ['clock', `Out ${day}`, true] : at === 'ready' ? ['upload', 'Put it online'] : behind() ? ['upload', 'Send the changes'] : ['check', 'Online', true];
+    fill(stateButton, icon(pic), h('span', {}, words));
+    stateButton.classList.toggle('plain', Boolean(quiet));
+  };
+  const save = async () => { markDirty(); return flush(); };
+  // Sends everything from the author's desk to their address, or shows the Publish page when that needs a decision first.
+  const send = async (button) => { if (await save()) await publishFromHere(button); };
+  const publishNow = async (button) => {
+    if (!area.value.trim()) { showSettings(false); area.focus(); return toast(`This ${thing} is still empty. Write something first.`); }
+    const first = before();
+    if (first && !confirm(`Chapter ${first.number} isn’t out yet${first.published ? ` (it’s planned for ${fmtDate(first.published)})` : ''}. Readers would get chapter ${e.number} without it. Publish anyway?`)) return;
+    e.published = nowLocal(); picking = null;
+    drawRelease();
+    await send(button);
+  };
+  const planFor = async (button, local) => {
+    const at = fromLocalInput(local);
+    if (!at || !isFuture(at)) return toast('Choose a day and time that’s still to come.');
+    e.published = at; picking = null;
+    drawRelease();
+    if (signedIn() && ws.online.online) return send(button); // the account brings it out by itself, so it has to know
+    if (await save()) toast(account().available ? 'Planned. Put your novel online once, and it comes out by itself.' : `Planned for ${fmtDate(at)}. Publish and upload your files after that.`, { label: 'Publish', go: '#/publish' });
+  };
+  const backToDraft = async () => {
+    const out = standing(e) === 'out';
+    if (out && !confirm(`Take this ${thing} back from readers?${signedIn() ? '' : ' It goes the next time you publish.'}`)) return;
+    e.published = null;
+    await save(); drawRelease();
+    toast(out && !signedIn() ? 'It’s a draft again. Publish again so readers’ copy goes too.' : 'It’s a draft again. Only you can see it.');
+    if (out && signedIn()) await publishFromHere();
   };
   const drawRelease = () => {
     drawState();
-    const mode = !e.published ? 'draft' : isFuture(e.published) ? 'later' : 'now';
-    const when = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', value: toLocalInput(e.published), oninput: (ev) => { if (ev.target.value) { e.published = fromLocalInput(ev.target.value); markDirty(); drawState(); } } });
+    const at = standing(e);
+    const usual = () => { const d = new Date(Date.now() + 864e5); d.setHours(18, 0, 0, 0); return toLocalInput(d.toISOString()); };
+    const when = h('input', { type: 'datetime-local', 'aria-label': 'Day and time', min: toLocalInput(new Date().toISOString()), value: at === 'planned' ? toLocalInput(e.published) : usual() });
+    const quiet = (label, run) => h('button', { type: 'button', class: 'link-button', onclick: run }, label);
+    const go = (label, run) => h('button', { type: 'button', onclick: (ev) => Promise.resolve(run(ev.currentTarget)).catch(fail) }, label);
+    const byItself = signedIn() && ws.online.online;
+    if (at === 'draft') return fill(releaseBox,
+      h('p', {}, 'It’s a draft. Only you can see it.'),
+      radio('rel', picking !== 'later', 'Now', () => { picking = 'now'; drawRelease(); }),
+      radio('rel', picking === 'later', 'On a day I choose', () => { picking = 'later'; drawRelease(); }),
+      picking === 'later' ? h('div', { class: 'indent' }, field('Day and time', when, `Your own time (UTC${offsetText()}).`)) : null,
+      picking === 'later' ? go('Plan it', (b) => planFor(b, when.value)) : go('Publish now', publishNow));
+    if (at === 'planned') return fill(releaseBox,
+      h('p', {}, h('strong', {}, `Comes out ${fmtDate(e.published)}`), byItself && !ws.online.changed ? ', by itself.' : byItself ? '. Send it so it can come out by itself.' : account().available ? '. Put your novel online once, and it comes out by itself.' : '. Publish and upload your files after that.'),
+      field('Another day?', when),
+      h('div', { class: 'row' }, go(byItself ? 'Save the day' : 'Change the day', (b) => planFor(b, when.value)), h('button', { type: 'button', class: 'plain', onclick: (ev) => publishNow(ev.currentTarget).catch(fail) }, 'Publish now')),
+      quiet('Back to draft', () => backToDraft().catch(fail)));
+    if (at === 'ready') return fill(releaseBox,
+      h('p', {}, h('strong', {}, 'Ready, but not online yet.'), account().available ? '' : ' Publish, then upload your files.'),
+      go('Put it online', send), quiet('Back to draft', () => backToDraft().catch(fail)));
+    const changed = behind();
     fill(releaseBox,
-      radio('rel', mode === 'draft', 'Not yet', () => { e.published = null; markDirty(); drawRelease(); }, 'Keep it as a draft. Drafts are never published.'),
-      radio('rel', mode === 'now', mode === 'now' && e.published ? `Published (${fmtDate(e.published)})` : 'Now', () => { e.published = nowLocal(); markDirty(); drawRelease(); }, 'Readers get it the next time you publish.'),
-      radio('rel', mode === 'later', 'Later, on a date I choose', () => { const d = new Date(Date.now() + 864e5); d.setHours(18, 0, 0, 0); e.published = fromLocalInput(toLocalInput(d.toISOString())); markDirty(); drawRelease(); }, 'The text stays private until then.'),
-      mode !== 'draft' ? h('div', { class: 'indent' }, field(mode === 'later' ? 'Goes out on' : 'Published on', when, `Your time zone (UTC${offsetText()}).${mode === 'later' ? ' Remember to publish again after this time.' : ''}`)) : null);
+      h('p', { class: 'done-line' }, icon('check'), `Online since ${fmtDate(e.published)}.`),
+      changed ? h('div', { class: 'notice warn' }, h('p', {}, 'Readers still have the earlier version.'),
+        field('What did you change?', text(e.pending, 'note', { max: 500, placeholder: 'Fixed a few typos' }), 'Readers can see this.'),
+        checkbox(e.pending, 'major', 'It changes the story, so tell readers. (Not for typos.)'),
+        go('Send the changes', send)) : h('p', { class: 'muted' }, 'You can keep editing. Readers get the new version when you send it.'),
+      quiet('Take it back to draft', () => backToDraft().catch(fail)));
   };
 
   // ---- who can read it? ----
@@ -424,7 +567,7 @@ async function viewEntry(slug, id) {
   const drawWays = () => {
     if (e.access !== 'locked') return fill(waysOut);
     const { ways, buyable } = waysFor(proj, e);
-    fill(waysOut, buyable ? h('p', {}, h('strong', {}, 'Readers can: '), waysText(ways).join(' · ')) : h('p', { class: 'bad-text' }, 'Nobody can buy it yet. Give it a price here, or add a membership or other offer under “Selling”.'));
+    fill(waysOut, buyable ? h('p', {}, h('strong', {}, 'Readers can: '), waysText(ways).join(' · ')) : h('p', { class: 'bad-text' }, 'Nobody can buy it yet. Give it a price here, or add a membership or other offer under Earnings.'));
   };
   // Small chapter prices: what card fees leave, and a one-tap bundle (app.js feeNote, bundleButton).
   const otherWays = () => waysFor(proj, e).ways.filter((w) => w.offer && !['tip', 'wait'].includes(w.offer.type));
@@ -453,13 +596,11 @@ async function viewEntry(slug, id) {
   };
 
   const vols = proj.novel.volumes || [];
+  const pays = proj.novel.connect || {}; // where readers pay, filled in on the Earnings page
+  const sells = Boolean((proj.novel.offers || []).length || proj.host || pays.page || proj.entries.some((x) => x.access === 'locked'));
   const settings = h('div', {},
-    h('div', { class: 'panel' }, h('h2', {}, 'When can readers read it?'), releaseBox),
-    isNotice ? null : h('div', { class: 'panel' }, h('h2', {}, 'Who can read it?'), accessBox),
-    wasReleased ? h('div', { class: 'panel' }, h('h2', {}, 'Changing something readers already have?'),
-      h('p', { class: 'hint' }, `Readers get the new text next time you publish. ${e.released.revision ? `This is version ${e.released.revision.number}.` : ''}`),
-      field('What did you change? (optional)', text(e.pending, 'note', { max: 500, placeholder: 'Fixed a few typos' })),
-      checkbox(e.pending, 'major', 'This changes the story — tell readers it was revised. Leave unticked for typos and small fixes.')) : null,
+    h('div', { class: 'panel release' }, releaseBox),
+    isNotice || !sells ? null : h('div', { class: 'panel' }, h('h2', {}, 'Who can read it?'), accessBox),
     h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, isNotice ? 'Notes' : 'Teaser, number, volume, warnings, notes')),
       isNotice ? null : field('Teaser or “previously on…”', text(e, 'summary', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “Wren follows the dotted bridge, and the fox finally speaks.”' }), 'Optional. One or two lines readers see before they open it. Plain text, and keep it spoiler-free.'),
       isNotice ? null : h('div', { class: 'row' },
@@ -475,16 +616,18 @@ async function viewEntry(slug, id) {
         } }, n ? n.text : '');
         return field(pos === 'before' ? 'Author’s note before' : 'Author’s note after', box, 'Links work here (https:// only).');
       }),
+      isNotice || sells ? null : h('details', {}, h('summary', {}, 'Sell it early'), h('p', { class: 'hint' }, 'Readers who pay read it first. This needs a website of your own with a payment host.'), accessBox),
       h('p', { class: 'hint' }, `Permanent id: ${e.id}. Reader apps remember each reader’s place by it; it never changes.`)));
 
   const del = async () => {
-    const msg = wasReleased ? `Delete “${e.title}”? Readers have it already: it disappears for them next time you publish.` : `Delete “${e.title}” and its text?`;
-    if (!confirm(msg)) return;
+    if (wasReleased() && !confirm(`Delete “${e.title}”? Readers have it already. It disappears for them the next time you publish.`)) return;
     try {
+      await flush();
       proj.entries = proj.entries.filter((x) => x.id !== e.id);
-      clearTimeout(saveTimer); dirty = false;
+      clearTimeout(saveTimer); dirty = false; saver = null;
       await api('PUT', `api/novels/${slug}`, proj);
       location.hash = `#/novel/${slug}`;
+      toast(`Deleted “${e.title}”. It can be put back for 30 days.`, { label: 'Undo', run: () => putBack(slug, id) });
     } catch (err) { fail(err); }
   };
 
@@ -498,18 +641,19 @@ async function viewEntry(slug, id) {
     if (innerWidth >= 1024) setPref('preview', on);
   }
   function showSettings(on) {
+    if (on) drawRelease();
     page.classList.toggle('show-settings', on);
     stateButton.setAttribute('aria-expanded', String(on));
     if (on) drawer.focus({ preventScroll: true }); else stateButton.focus({ preventScroll: true });
   }
   const drawer = h('aside', { class: 'settings-area', 'aria-label': 'Chapter settings', tabindex: '-1' },
-    h('div', { class: 'drawer-head' }, h('h2', {}, isNotice ? 'About this news' : 'About this chapter'), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the settings', onclick: () => showSettings(false) }, icon('x'))),
+    h('div', { class: 'drawer-head' }, h('h2', {}, isNotice ? 'Publish this news' : 'Publish this chapter'), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the settings', onclick: () => showSettings(false) }, icon('x'))),
     settings,
     h('button', { type: 'button', class: 'link-button danger-text', onclick: del }, isNotice ? 'Delete this news' : 'Delete this chapter'));
   fill(page,
     h('section', { class: 'write-area', 'aria-label': 'Write' },
       h('div', { class: 'sheet' },
-        h('p', { class: 'entry-kind' }, isNotice ? 'News for readers' : entryLabel(e)),
+        kindLine,
         titleBox,
         h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
           h('div', { class: 'story-box' }, mirror, area)),
@@ -522,7 +666,7 @@ async function viewEntry(slug, id) {
   fill($app,
     h('header', { class: 'editor-top' },
       h('a', { class: 'back', href: `#/novel/${slug}`, 'aria-label': `Back to ${proj.novel.title}` }, icon('back'), h('span', {}, proj.novel.title)),
-      h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
+      heading,
       saveStatus(),
       previewButton,
       stateButton),
@@ -536,7 +680,30 @@ async function viewEntry(slug, id) {
   drawMirror();
   refresh();
   api('GET', `api/journal/${localDay()}`).then(drawToday, () => {});
-  if (!t.text && /^(Chapter \d+|News|Side story)$/.test(e.title)) { titleBox.focus(); titleBox.select(); }
+  // Straight into the story. A name for the chapter can wait; Enter in it goes to the story too.
+  titleBox.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); area.focus(); } });
+  if (!t.text) area.focus({ preventScroll: true });
+  takeChanges = async (keys) => {
+    if (!keys.some((k) => k === `project/${slug}` || k === `text/${slug}/${id}`)) { await loadWs(); drawChrome(); return true; }
+    if (dirty) await flush(); // the desk puts both together
+    const [fresh, other] = await Promise.all([request('GET', `api/novels/${slug}`), request('GET', `api/novels/${slug}/texts/${id}`)]);
+    const now = fresh.project.entries.find((x) => x.id === id);
+    if (!now) { dirty = false; saver = null; location.hash = `#/novel/${slug}`; toast(`“${e.title}” was deleted in another window or on another device.`); return true; }
+    // What the open forms are tied to (notes, warnings, prices) can't be swapped under them: draw the page again.
+    const empty = (v) => v === null || v === undefined || v === '' || (typeof v === 'object' && !Object.keys(v).length);
+    const rest = (x) => JSON.stringify(Object.entries(x).filter(([k, v]) => !['title', 'published', 'released', 'pending'].includes(k) && !empty(v)).sort(([a], [b]) => (a < b ? -1 : 1)));
+    if (rest(now) !== rest(e)) return false;
+    known.set(`api/novels/${slug}`, structuredClone(fresh.project));
+    for (const k of ['title', 'published', 'released']) if (now[k] === undefined) delete e[k]; else e[k] = now[k];
+    for (const k of Object.keys(e.pending)) if (!(k in (now.pending || {}))) delete e.pending[k];
+    Object.assign(proj, fresh.project, { entries: fresh.project.entries.map((x) => (x.id === id ? e : x)) });
+    savedProj = JSON.stringify(proj);
+    data.behind = fresh.behind;
+    if (titleBox.value !== e.title) { titleBox.value = e.title; drawHeading(); }
+    incoming(known.get(`api/novels/${slug}/texts/${id}`) ?? area.value, other.text);
+    await loadWs(); drawChrome(); drawRelease(); drawAccess();
+    return true;
+  };
   // Arriving from the novel's find page: show that match.
   let jump = null;
   try { jump = JSON.parse(sessionStorage.getItem('osa.jump')); sessionStorage.removeItem('osa.jump'); } catch {}

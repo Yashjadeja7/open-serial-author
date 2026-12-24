@@ -4,6 +4,7 @@
 // at a domain's root or under a sub-path (every address inside is relative).
 //
 //   node bin/build-web.js [--out dist-web]          READER_APP_URL=… sets the Serial Reader address
+//                                                   ACCOUNTS_URL=… turns on sign-in (needs APP_URL too)
 //
 // What goes in:
 //   index.html, app.js, style.css…   the same interface as the local version (from public/), with its
@@ -14,7 +15,10 @@
 //   boot.js                          runs the engine in the page, in place of the local server
 //   examples.json                    the example authors, to explore
 //   config.json                      settings read when the app starts; edit it after uploading to change
-//                                    them: { "readerAppUrl": the Serial Reader app to connect to }
+//                                    them: { "readerAppUrl": the Serial Reader app to connect to,
+//                                    "accountUrl": the account service, or null for a desk without sign-in }
+//   openserial-client.json           says who this app is, so people can sign in to it (readers §6). Written
+//                                    only when the address is known: APP_URL, or what Vercel and Netlify say
 //   _headers                         the security headers, for Netlify and Cloudflare Pages
 // No packages: this script is the whole "bundler".
 const fs = require('fs');
@@ -24,13 +28,15 @@ const crypto = require('crypto');
 const { PAGE_LIBS, wrapForPage } = require('../lib/page-libs');
 const { readerAppUrl } = require('../lib/reader-link');
 const { clubsUrl } = require('../lib/clubs');
+const { appAddress, accountsUrl, clientInfo, CLIENT_FILE } = require('../lib/sign-in');
 const { META_CSP, headersFile } = require('../lib/web-headers');
 
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2);
 const DEFAULT_OUT = args.includes('--out') ? path.resolve(args[args.indexOf('--out') + 1]) : path.join(ROOT, 'dist-web');
 const BUILTINS = ['path', 'crypto', 'zlib', 'fs', 'os'];
-const ENTRIES = ['lib/api.js', 'lib/browser/env.js'];
+// Whatever boot.js asks for, with everything that needs in turn.
+const ENTRIES = [...fs.readFileSync(path.join(ROOT, 'lib/browser/boot.js'), 'utf8').matchAll(/OSA\.require\('([^']+)'\)/g)].map((m) => m[1]);
 
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
 
@@ -124,7 +130,7 @@ function filesIn(dir, prefix = '') {
   });
 }
 
-function main(OUT = DEFAULT_OUT, { readerApp = process.env.READER_APP_URL } = {}) {
+function main(OUT = DEFAULT_OUT, { readerApp = process.env.READER_APP_URL, app = appAddress(process.env), accounts = process.env.ACCOUNTS_URL } = {}) {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(path.join(OUT, 'lib'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'public'), OUT, { recursive: true });
@@ -143,7 +149,8 @@ function main(OUT = DEFAULT_OUT, { readerApp = process.env.READER_APP_URL } = {}
     .replace('<script src="app.js"></script>', '<script src="engine.js"></script>\n<script src="boot.js"></script>\n<script src="app.js"></script>')
     .replace(/(<script src="|<link rel="stylesheet" href=")([^"?#:]+)"/g, `$1$2?v=${version}"`);
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
-  fs.writeFileSync(path.join(OUT, 'config.json'), JSON.stringify({ readerAppUrl: readerAppUrl(readerApp), clubsUrl: clubsUrl(process.env.CLUBS_URL), version }, null, 2) + '\n');
+  fs.writeFileSync(path.join(OUT, 'config.json'), JSON.stringify({ readerAppUrl: readerAppUrl(readerApp), clubsUrl: clubsUrl(process.env.CLUBS_URL), accountUrl: accountsUrl(accounts), version }, null, 2) + '\n');
+  if (app) fs.writeFileSync(path.join(OUT, CLIENT_FILE), JSON.stringify(clientInfo(app), null, 2) + '\n');
   fs.writeFileSync(path.join(OUT, '_headers'), headersFile());
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
   return OUT;

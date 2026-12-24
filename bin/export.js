@@ -17,7 +17,7 @@ const now = opt('--now') || new Date().toISOString();
 main().catch((err) => { console.error(err.message); process.exit(1); });
 
 async function main() {
-const res = await publish(store, { now, outDir: opt('--out') });
+const res = await publish(store, { now, outDir: opt('--out'), readerApp: process.env.READER_APP_URL });
 
 for (const p of res.problems) console.log(`${p.level === 'error' ? 'x' : p.level === 'warning' ? '!' : '-'} ${p.where}: ${p.message}`);
 if (!res.fullCheck) console.log('! Full format check skipped: the Open Serial spec repo was not found (set OPEN_SERIAL_SPEC).');

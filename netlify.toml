@@ -1,6 +1,6 @@
 # Netlify: builds the web version (no packages needed). The security headers come from dist-web/_headers,
 # which the build makes from lib/web-headers.js. Set READER_APP_URL in the site's environment variables
-# to connect a different Serial Reader app.
+# to connect a different Serial Reader app, and ACCOUNTS_URL to let people sign in.
 [build]
   command = "node bin/build-web.js --out dist-web"
   publish = "dist-web"

@@ -22,6 +22,8 @@ function dayChart(days, opts = {}) {
   const { goal = null, caption = 'Words written each day, last 30 days', column = 'Words' } = opts;
   const full = opts.full || ((n) => plural(n, 'word'));
   const axis = opts.axis || compact;
+  const name = opts.name || ((d) => longDay(d.day)); // a column's full name, for the tooltip and the table
+  const tick = opts.tick || ((d, i) => ((days.length - 1 - i) % 7 !== 0 ? null : i === days.length - 1 ? 'Today' : shortDay(d.day)));
   const tip = h('div', { class: 'chart-tip', hidden: true, 'aria-hidden': 'true' });
   const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
   const holder = h('div', { class: 'chart-plot' });
@@ -30,8 +32,8 @@ function dayChart(days, opts = {}) {
     holder, tip, live,
     h('details', { class: 'table-view' }, h('summary', { class: 'small' }, 'Show as a table'),
       h('table', {},
-        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, column))),
-        h('tbody', {}, [...days].reverse().map((d) => h('tr', {}, h('td', {}, longDay(d.day)), h('td', {}, opts.full ? full(d.value) : d.value.toLocaleString())))))));
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, opts.first || 'Day'), h('th', { scope: 'col' }, column))),
+        h('tbody', {}, (opts.name ? days : [...days].reverse()).map((d) => h('tr', {}, h('td', {}, name(d)), h('td', {}, d.few || d.value === null ? 'fewer than 10' : opts.full ? full(d.value) : d.value.toLocaleString())))))));
   let active = -1;
   let bars = [];
   let geo = null;
@@ -46,7 +48,7 @@ function dayChart(days, opts = {}) {
     bars.forEach((b, k) => b.classList.toggle('active', k === i));
     if (i < 0 || !geo) { tip.hidden = true; return; }
     const d = days[i];
-    fill(tip, h('strong', {}, full(d.value)), h('span', {}, longDay(d.day)),
+    fill(tip, h('strong', {}, d.few ? 'Fewer than 10' : full(d.value)), h('span', {}, name(d)),
       goal ? h('span', {}, d.value >= goal ? 'Goal met' : `${(goal - d.value).toLocaleString()} short of ${goal.toLocaleString()}`) : null);
     tip.hidden = false;
     const x = geo.x(i) + geo.barW / 2;
@@ -89,10 +91,11 @@ function dayChart(days, opts = {}) {
       return svg('path', { class: 'bar', d: `M${x0},${base}V${t + r}Q${x0},${t} ${x0 + r},${t}H${x1 - r}Q${x1},${t} ${x1},${t + r}V${base}Z` });
     });
     const labels = days.map((d, i) => {
-      if ((n - 1 - i) % 7 !== 0) return null;
-      const last = i === n - 1;
+      const words = tick(d, i);
+      if (!words) return null;
+      const last = i === n - 1 && !opts.tick;
       const cx = x(i) + barW / 2;
-      return svg('text', { x: last ? Math.min(x(i) + barW, W - right) : cx, y: base + 18, class: `tick${last ? ' today' : ''}`, 'text-anchor': last ? 'end' : 'middle' }, last ? 'Today' : shortDay(d.day));
+      return svg('text', { x: last ? Math.min(x(i) + barW, W - right) : cx, y: base + 18, class: `tick${last ? ' today' : ''}`, 'text-anchor': last ? 'end' : 'middle' }, words);
     });
     const goalLine = goal ? [
       svg('line', { x1: left, x2: W - right, y1: y(goal), y2: y(goal), class: 'goal-line' }),
@@ -105,17 +108,17 @@ function dayChart(days, opts = {}) {
     });
     const chart = svg('svg', {
       width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'day-chart', tabindex: '0', role: 'group',
-      'aria-label': `${caption}. ${goal ? `Daily goal ${goal.toLocaleString()} words. ` : ''}Use the left and right arrow keys to read each day.`,
+      'aria-label': `${caption}. ${goal ? `Daily goal ${goal.toLocaleString()} words. ` : ''}Use the left and right arrow keys to read each one.`,
     }, grid, bars, goalLine, labels, hits);
     chart.addEventListener('pointerleave', () => show(-1));
-    chart.addEventListener('focus', () => { show(active >= 0 ? active : n - 1); live.textContent = `${longDay(days[active].day)}: ${describe(days[active])}`; });
+    chart.addEventListener('focus', () => { show(active >= 0 ? active : n - 1); live.textContent = `${name(days[active])}: ${describe(days[active])}`; });
     chart.addEventListener('blur', () => show(-1));
     chart.addEventListener('keydown', (ev) => {
       const to = { ArrowLeft: active - 1, ArrowRight: active + 1, Home: 0, End: n - 1 }[ev.key];
       if (to === undefined) return;
       ev.preventDefault();
       show(Math.max(0, Math.min(n - 1, to)));
-      live.textContent = `${longDay(days[active].day)}: ${describe(days[active])}`;
+      live.textContent = `${name(days[active])}: ${describe(days[active])}`;
     });
     fill(holder, chart);
   }

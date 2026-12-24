@@ -2,7 +2,7 @@
 // Find and replace across a whole novel: every chapter, side story and news item, drafts included.
 // Each match is listed with the words around it; replace one, one chapter's, or all of them, and undo
 // the last "replace all" (kept until the next one, even after leaving the page).
-/* global h, fill, field, api, toast, fail, flush, modal, plural, pref, setPref, entryLabel, statusText, $app */
+/* global h, fill, field, api, toast, fail, flush, modal, plural, pref, setPref, entryLabel, entryName, statusText, $app */
 
 const remember = (key, value) => { try { sessionStorage.setItem(`osa.${key}`, JSON.stringify(value)); } catch {} };
 const recall = (key) => { try { return JSON.parse(sessionStorage.getItem(`osa.${key}`)) || null; } catch { return null; } };
@@ -20,7 +20,7 @@ async function viewFind(slug) {
   const data = await api('GET', `api/novels/${slug}`);
   const proj = data.project;
   const byId = new Map(proj.entries.map((e) => [e.id, e]));
-  const name = (id) => { const e = byId.get(id); return e ? `${entryLabel(e)}: ${e.title}` : id; };
+  const name = (id) => { const e = byId.get(id); return e ? entryName(e) : id; };
   const was = recall('find') || {};
   const opts = { matchCase: was.matchCase ?? pref('findCase', false), wholeWord: was.wholeWord ?? pref('findWord', false) };
 
@@ -69,7 +69,7 @@ async function viewFind(slug) {
       if (!e) return null;
       return h('section', { class: 'panel find-group', 'aria-label': name(c.id) },
         h('div', { class: 'find-group-head' },
-          h('a', { href: `#/novel/${slug}/entry/${c.id}`, onclick: open(c.id, c.matches[0] ? c.matches[0].start : 0) }, h('span', { class: 'muted small' }, entryLabel(e)), h('strong', {}, e.title)),
+          h('a', { href: `#/novel/${slug}/entry/${c.id}`, onclick: open(c.id, c.matches[0] ? c.matches[0].start : 0) }, e.title === entryLabel(e) ? null : h('span', { class: 'muted small' }, entryLabel(e)), h('strong', {}, e.title)),
           h('span', { class: 'meta' }, statusText(e), h('span', { class: 'small muted' }, plural(c.count, 'match', 'matches'))),
           h('button', { type: 'button', class: 'plain shrink small-button', onclick: () => replaceIn([c.id]) }, c.count === 1 ? (replacement.value ? 'Replace' : 'Remove') : `${replacement.value ? 'Replace' : 'Remove'} all ${c.count} here`)),
         h('ol', { class: 'find-list' }, c.matches.map((m) => h('li', {},

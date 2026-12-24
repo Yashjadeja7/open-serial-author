@@ -87,6 +87,16 @@ function drawnCoverUrl(title) {
   const svgText = Covers.render({ title: title || 'Untitled', subtitle: '', author: (ws && ws.author && ws.author.name) || '', style, palette, colors: {}, seed: n % 7 });
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
 }
+// Before publishing: a novel without a picture of its own gets the drawn one as a real picture, so readers see
+// what the author sees here. Drawn again when the title or the author's name changes.
+async function drawMissingCovers() {
+  for (const n of ws.novels.filter((x) => !x.cover)) {
+    const of = `${n.title}\n${(ws.author && ws.author.name) || ''}`;
+    if ((await api('GET', `api/novels/${n.slug}/drawn-cover`)).of === of) continue;
+    const blob = await coverJpeg(drawnCoverUrl(n.title));
+    await api('POST', `api/novels/${n.slug}/files`, { kind: 'drawn-cover', name: 'cover.jpg', data: await blobBase64(blob), of });
+  }
+}
 function coverOf(n, cls = 'cover') {
   const attrs = { class: cls, alt: '', width: 300, height: 450 };
   return n.cover ? picture(`api/novels/${n.slug}/files/${n.cover}`, attrs) : h('img', { ...attrs, src: drawnCoverUrl(n.title) });

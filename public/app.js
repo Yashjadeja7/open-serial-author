@@ -31,7 +31,20 @@ function fill(el, ...kids) {
 }
 
 // Every request goes to the local server, or, in the web version, to the engine running in this page.
+// Saves carry what this page last knew (`base`), so a change made in another tab or on another device
+// since then is kept instead of being overwritten (lib/api.js puts the two together).
+const known = new Map();
+const isNovel = (url) => /^api\/novels\/[^/]+$/.test(url);
+const isText = (url) => /^api\/novels\/[^/]+\/texts\/[^/]+$/.test(url);
 async function api(method, url, body) {
+  const whole = isNovel(url) && (method === 'GET' || (method === 'PUT' && body.novel && body.entries)); // clubs.js saves only one part
+  if (method === 'PUT' && (whole || isText(url)) && known.has(url)) body = { ...body, base: known.get(url) };
+  const data = await request(method, url, body);
+  if (whole) { const { base, ...mine } = method === 'GET' ? data.project : body; known.set(url, structuredClone(mine)); }
+  if (isText(url) && (method === 'GET' || method === 'PUT')) known.set(url, method === 'GET' ? data.text : body.text);
+  return data;
+}
+async function request(method, url, body) {
   if (window.osaLocal) {
     const r = await window.osaLocal.request(method, url, body);
     if (r.status >= 400) throw new Error((r.json && r.json.error) || `Something went wrong (${r.status})`);
@@ -57,12 +70,25 @@ const picture = (url, attrs) => setSrc(h('img', attrs), url);
 function forgetPictures() { for (const p of blobUrls.values()) p.then((u) => u && URL.revokeObjectURL(u)); blobUrls.clear(); }
 
 let toastTimer;
-function toast(msg) {
+// action: { label, run } for one button in it, such as Undo.
+// action: { label, run } or { label, go: '#/a-page' }. One that leads to a page is gone once you're there.
+function hideToast(now) {
   const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+  t.classList.remove('show', 'has-action');
+  toastGoes = null;
+  toastTimer = setTimeout(() => fill(t), now ? 0 : 300); // faded out: nothing left to land on with the Tab key
+}
+let toastGoes = null;
+function toast(msg, action) {
+  const t = document.getElementById('toast');
+  const run = action && (action.run || (() => { location.hash = action.go; }));
+  fill(t, h('span', {}, msg), action ? h('button', { type: 'button', onclick: () => { hideToast(); Promise.resolve(run()).catch(fail); } }, action.label) : null);
+  toastGoes = (action && action.go) || null;
+  t.classList.add('show');
+  t.classList.toggle('has-action', Boolean(action));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => hideToast(), action ? 10000 : Math.max(3500, msg.length * 60));
 }
 const fail = (e) => { console.error(e); toast(e.message || String(e)); };
 
@@ -111,14 +137,14 @@ async function flush() {
   const at = changeCount;
   try {
     await saver();
-    if (changeCount === at) { dirty = false; setStatus('All changes saved ✓', 'ok', 'Saved ✓'); }
+    if (changeCount === at) { dirty = false; const [long, short, cls] = savedWords(); setStatus(long, cls, short); }
     return true;
   } catch (e) {
     setStatus(`Not saved: ${e.message}`, 'bad', 'Not saved');
     return false;
   }
 }
-const saveStatus = () => h('span', { class: 'save-status hint ok', role: 'status' }, savedText('All changes saved ✓', 'Saved ✓'));
+const saveStatus = () => { const [long, short, cls] = savedWords(); return h('span', { class: `save-status hint ${cls}`, role: 'status' }, savedText(long, short)); };
 window.addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.preventDefault(); } });
 document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } });
 
@@ -141,7 +167,9 @@ function fromLocalInput(v) {
 const nowLocal = () => fromLocalInput(toLocalInput(new Date().toISOString()));
 // Today on this device's calendar, as YYYY-MM-DD (the writing journal counts the author's own days).
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const dayAndTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }); // made once: a list of chapters needs it thousands of times
+const dayOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const fmtDate = (iso) => (iso ? dayAndTime.format(new Date(iso)) : '');
 const isFuture = (iso) => iso && Date.parse(iso) > Date.now();
 const fileToBase64 = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(file); });
 const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
@@ -154,23 +182,15 @@ const STATUSES = [['ongoing', 'Still being written'], ['completed', 'Finished'],
 const KINDS = [['novel', 'A novel, released chapter by chapter'], ['book', 'A finished book, released all at once'], ['articles', 'Articles'], ['documents', 'Documents or records']];
 const WARNINGS = ['violence', 'gore', 'death', 'peril', 'abuse', 'self-harm', 'suicide', 'sexual-content', 'drugs', 'language', 'discrimination'];
 const LINK_TYPES = [['website', 'Website'], ['newsletter', 'Newsletter'], ['community', 'Reader community'], ['support', 'Support me'], ['shop', 'Shop'], ['social', 'Social media'], ['wiki', 'Wiki'], ['other', 'Other']];
-const LICENSES = [
-  ['', 'Choose…'],
-  ['all-rights-reserved', 'All rights reserved: others need to ask you first'],
-  ['CC-BY-4.0', 'Anyone may share and change it, if they credit you (CC BY)'],
-  ['CC-BY-SA-4.0', 'Anyone may share and change it, crediting you and sharing changes the same way (CC BY-SA)'],
-  ['CC-BY-NC-4.0', 'Anyone may share and change it, crediting you, but not to make money (CC BY-NC)'],
-  ['CC-BY-NC-ND-4.0', 'Anyone may share it unchanged, crediting you, but not to make money (CC BY-NC-ND)'],
-  ['CC0-1.0', 'Anyone may do anything with it, no credit needed (CC0)'],
-  ['custom', 'My own terms (link to a page that explains them)'],
-];
-const LICENSE_WORDS = {
-  'all-rights-reserved': 'All rights reserved.', 'CC-BY-4.0': 'Licensed CC BY 4.0.', 'CC-BY-SA-4.0': 'Licensed CC BY-SA 4.0.',
-  'CC-BY-NC-4.0': 'Licensed CC BY-NC 4.0.', 'CC-BY-NC-ND-4.0': 'Licensed CC BY-NC-ND 4.0.', 'CC0-1.0': 'Dedicated to the public domain (CC0 1.0).',
-};
 const RELATIONS = [['sequel', 'Its sequel (comes after this one)'], ['prequel', 'Its prequel (comes before)'], ['new-edition', 'A newer edition of this story'], ['previous-edition', 'An older edition'], ['spin-off', 'A side series'], ['same-world', 'Another story in the same world'], ['based-on', 'The original this fan work is based on']];
 const ROLES = [['translator', 'Translator'], ['editor', 'Editor'], ['illustrator', 'Illustrator'], ['narrator', 'Narrator'], ['author', 'Co-author']];
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'BRL', 'IDR', 'PHP', 'coins'];
+// The currency where this device is, for the first price; the author can pick another.
+function homeCurrency() {
+  let place = '';
+  try { place = /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'IN' : new Intl.Locale(navigator.language).maximize().region; } catch { /* older browsers */ }
+  return { IN: 'INR', GB: 'GBP', JP: 'JPY', BR: 'BRL', ID: 'IDR', PH: 'PHP' }[place] || (/^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(place) ? 'EUR' : 'USD');
+}
 const OFFER_TYPES = {
   subscription: ['Membership', 'Readers pay every month (or week, or year) to read ahead'],
   pass: ['Pass', 'Read everything ahead for a short time, like a day'],
@@ -327,7 +347,7 @@ function priceEditor(arr, onChange = () => {}, guard = null) {
       p.currency === 'coins' ? field('Which wallet’s coins?', text(p, 'issuer', { type: 'url', placeholder: 'https://wallet.example' })) : null,
       h('details', {}, h('summary', { class: 'small' }, 'More: sale price, price for one country'),
         h('div', { class: 'row' }, field('Usual price (if on sale)', wasBox), field('Sale ends', untilBox), field('Only in country', text(p, 'region', { placeholder: 'e.g. IN', max: 2 }), '2-letter code, optional'))));
-  }, () => ({ currency: (arr[0] && arr[0].currency) || 'INR' }), arr.length ? '+ Add a price in another currency' : '+ Add a price');
+  }, () => ({ currency: (arr[0] && arr[0].currency) || homeCurrency() }), arr.length ? '+ Add a price in another currency' : '+ Add a price');
 }
 
 // ---------- routing ----------
@@ -375,6 +395,9 @@ function openInReader(address) {
 // Links to the reading app follow its address (config.json or READER_APP_URL), wherever they are.
 function drawChrome() {
   for (const a of document.querySelectorAll('[data-reader]')) a.href = readerApp();
+  const waiting = Boolean(ws && ws.online && ws.online.changed);
+  for (const a of document.querySelectorAll('[data-nav="publish"]')) { a.classList.toggle('dot', waiting); if (waiting) a.title = 'You have changes readers can’t see yet'; else a.removeAttribute('title'); }
+  drawAccount();
 }
 
 // The front page (index.html, welcome.js) shows at the plain address for someone new, and at #/about.
@@ -392,8 +415,10 @@ async function route() {
   dirty = false;
   for (const off of pageListeners) off();
   pageListeners = [];
+  if (toastGoes && location.hash === toastGoes) hideToast(true);
   document.body.classList.remove('focus-mode', 'writing');
   forgetPictures();
+  takeChanges = null;
   const welcome = showWelcome();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   const section = ['novel', 'new', 'import'].includes(parts[0]) ? '' : parts[0] || '';
@@ -413,6 +438,7 @@ async function route() {
     if (parts[0] === 'new') return await viewStart();
     if (parts[0] === 'profile') return viewProfile();
     if (parts[0] === 'publish') return viewPublish();
+    if (parts[0] === 'help') return helpPage(parts[1]);
     if (parts[0] === 'novel' && parts[2] === 'entry') return await viewEntry(parts[1], parts[3]);
     if (parts[0] === 'novel' && parts[2] === 'find') return await viewFind(parts[1]);
     if (parts[0] === 'novel' && parts[2] === 'import') return await viewImport(parts[1]);
@@ -430,64 +456,35 @@ window.addEventListener('hashchange', route);
 function viewProfile() {
   const a = structuredClone(ws.author || { name: '', address: '', links: [], languages: [], otherNovels: [] });
   a.links = a.links || [];
-  const k = ws.key;
   saver = async () => {
     const out = { ...a };
     if (out.address && !/\.json$/.test(out.address.trim())) out.address = out.address.trim().replace(/\/?$/, '/') + 'author.json';
     await api('PUT', 'api/author', out);
   };
   if (!a.address && a.name === '') a.address = '';
+  const hosted = Boolean(ws.online.address && (a.address || '').startsWith(ws.online.address)); // it lives at the address in the account
   const nameBox = text(a, 'name', { max: 200, placeholder: 'Your name or pen name', onchange: () => {
-    // Suggest a pretend address from the name, until the author types their own.
-    if (!a.addressTouched) { const s = (a.name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ''); a.address = s ? `https://${s}.example/author.json` : ''; addrBox.value = a.address; }
+    // Suggest a pretend address from the name, until the author has a real one.
+    if (!a.addressTouched && (!a.address || isPretend(a.address))) { const s = (a.name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ''); a.address = s ? `https://${s}.example/author.json` : ''; addrBox.value = a.address; }
   } });
   const addrBox = text(a, 'address', { type: 'url', placeholder: 'https://your-name.example/author.json', onchange: () => { a.addressTouched = true; } });
   const avatarInput = h('input', { type: 'file', accept: 'image/*', onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { await flush(); await api('POST', 'api/author/avatar', { name: f.name, data: await fileToBase64(f) }); toast('Picture saved'); route(); } catch (err) { fail(err); }
+    try { await flush(); await api('POST', 'api/author/avatar', await fitPicture(f, { max: 800 })); toast('Picture saved'); route(); } catch (err) { fail(err); }
   } });
-
-  let keyPanel;
-  const makeSeal = (label) => h('button', { onclick: async () => { try { await flush(); await api('POST', 'api/keys/new', {}); toast('Seal made. Now keep a copy.'); route(); } catch (e) { fail(e); } } }, label);
-  if (ws.signing === 'unsupported') {
-    keyPanel = h('div', { class: 'notice warn' }, 'This browser can’t make seals, so your novels go out without one. A newer browser can, and so can the app on your computer.');
-  } else if (!k.has) {
-    keyPanel = h('div', {}, h('p', { class: 'muted' }, 'Like wax on a letter: reading apps use it to check that a chapter really comes from you and nobody changed a word.'), makeSeal('Make my seal'));
-  } else if (k.example) {
-    keyPanel = h('div', {}, h('p', { class: 'muted' }, 'This desk uses a practice seal that anyone can copy. Make your own before you publish for real.'), makeSeal('Make my own seal'));
-  } else if (!k.present) {
-    keyPanel = h('div', { class: 'notice bad' }, 'Your seal isn’t here. Bring it back from your backup file, below.');
-  } else if (!k.backedUp) {
-    keyPanel = h('div', { class: 'notice bad' },
-      h('p', {}, h('strong', {}, 'Keep a copy of your seal.'), ' If this device breaks and you have no copy, readers will be told your seal changed. Anyone who has the file can sign as you, so put it somewhere private: a password manager, or a USB stick in a drawer.'),
-      h('div', { class: 'row' },
-        h('button', { class: 'shrink', onclick: async () => {
-          try {
-            const b = await api('POST', 'api/keys/backup', {});
-            const url = URL.createObjectURL(new Blob([b.text], { type: 'text/plain' }));
-            h('a', { href: url, download: b.filename }).click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          } catch (e) { fail(e); }
-        } }, icon('download'), 'Save backup file'),
-        h('button', { class: 'plain shrink', onclick: async () => { try { await api('POST', 'api/keys/backed-up', {}); toast('Good. That’s one less thing to worry about.'); route(); } catch (e) { fail(e); } } }, 'I’ve put it somewhere safe')));
-  } else {
-    keyPanel = h('p', { class: 'done-line' }, icon('badge'), 'Ready, with a copy kept. Every novel you publish is sealed for you.');
-  }
-  const restoreBox = h('textarea', { rows: 2, 'aria-label': 'Backup file contents', placeholder: 'Open your backup file and paste everything in it here' });
 
   const face = a.avatar ? picture(`api/profile-files/${a.avatar}`, { class: 'avatar', alt: '' }) : h('span', { class: 'avatar', 'aria-hidden': 'true' }, icon('user'));
   avatarInput.id = 'avatar-file';
   avatarInput.className = 'sr-only';
   fill($app, h('div', { class: 'narrow you' },
     h('h1', {}, 'You'),
-    h('section', { class: 'panel' },
+    accountPanel(),
+    h('section', { class: 'panel' }, h('h2', {}, 'What readers see'),
       h('div', { class: 'who' }, h('label', { class: 'avatar-pick', for: 'avatar-file', title: 'Choose a picture' }, face, h('span', { class: 'sr-only' }, 'Choose a picture'), h('i', {}, icon('picture'))), avatarInput, field('Name', nameBox)),
       field('About you', text(a, 'bio', { multiline: true, max: 5000, placeholder: 'A few lines readers see on your page' })),
       a.avatar ? field('Describe your picture', text(a, 'avatar_alt', { placeholder: 'For readers who can’t see it' })) : null,
       h('h3', {}, 'Links'), linksEditor(a.links)),
-    h('section', { class: 'panel', id: 'seal' }, h('h2', {}, 'Your seal'), keyPanel,
-      h('details', {}, h('summary', {}, 'Bring a seal back from its backup file'),
-        restoreBox, h('button', { class: 'plain', onclick: async () => { try { await api('POST', 'api/keys/import', { seed: restoreBox.value }); toast('Seal restored'); route(); } catch (e) { fail(e); } } }, 'Bring it back'))),
+    sealPanel(),
     deskCopyPanel(),
     h('section', { class: 'panel' }, h('h2', {}, 'Privacy'),
       checkbox(a, 'hideTimeZone', 'Hide my time zone'),
@@ -500,11 +497,11 @@ function viewProfile() {
           h('li', {}, h('strong', {}, 'Two pen names. '), 'The same seal, website, links or payment account connects them. Keep each pen name on its own desk.'),
           h('li', {}, h('strong', {}, 'Getting paid. '), 'Readers never see who receives the money, but the payment service must know, by law.'),
           h('li', {}, h('strong', {}, 'How you write '), 'can be recognised. Nothing can hide that.')))),
-    h('section', { class: 'panel' }, h('details', {}, h('summary', {}, 'Web address, languages and rights'),
-      field('Where your profile will live', addrBox, 'Use a domain you own: if a website ever drops your novel, readers find you again here. An address ending in .example is pretend, for trying things out.'),
+    h('section', { class: 'panel' }, h('details', {}, h('summary', {}, 'Languages, rights and web address'),
+      hosted ? h('p', {}, 'Your profile lives at ', h('a', { href: ws.online.address, target: '_blank', rel: 'noopener' }, ws.online.address.replace(/^https?:\/\//, '')), '.') : field('Where your profile will live', addrBox, 'Only if you have your own website. An address ending in .example is pretend, for trying things out.'),
       field('Your web page', text(a, 'page', { type: 'url', placeholder: 'https://your-name.example/' })),
       h('div', { class: 'row' }, field('Where you live (optional)', text(a, 'location')), field('Languages you write in', commaList(a, 'languages', 'en, hi'))),
-      field('Contact for rights questions (optional)', text(a, 'rights_contact', { placeholder: 'rights@your-name.example or https://…' }), 'Where people can ask to translate or adapt your work.'),
+      field('Contact for rights questions (optional)', text(a, 'rights_contact', { placeholder: 'rights@your-name.example or https://…' }), 'Everyone can see this. Writing under a pen name? Use an address made for it.'),
       field('Novels you publish somewhere else', lineList(a, 'otherNovels', 'https://elsewhere.example/my-old-story/novel.json'), 'One web address per line. Novels on this desk are listed by themselves.'))),
     h('div', { class: 'sticky-actions' }, saveStatus())));
 }
@@ -516,25 +513,28 @@ async function viewNovel(slug, tab) {
   const proj = data.project;
   const nv = proj.novel;
   saver = async () => {
-    if (nv.address) nv.address = nv.address.trim().replace(/\/?$/, '/');
-    const saved = await api('PUT', `api/novels/${slug}`, proj);
-    proj.retiredIds = saved.retiredIds;
+    if (nv.address) nv.address = nv.address.trim().replace(/^(?!https?:\/\/)(?=\S)/i, 'https://').replace(/\/?$/, '/');
+    await api('PUT', `api/novels/${slug}`, proj);
   };
-  // Five tabs; two of them hold two screens each.
-  const tabs = [['Chapters', ['chapters']], ['Schedule', ['plan']], ['Glossary', ['glossary']], ['About the story', ['details', 'copies']], ['Earnings', ['money', 'readers']]];
-  const parts = { details: 'Details', copies: 'Copies and backup', money: 'Selling', readers: 'Readers & money' };
+  // A tab shows once there is something for it to do; until then it is one tap away under "More".
+  const lots = proj.entries.filter((x) => x.type !== 'notice').length > 1 || proj.entries.some((x) => x.published);
+  const sells = (nv.offers || []).length || proj.host || proj.entries.some((x) => x.access === 'locked');
+  const glossary = (proj.glossary || []).length;
+  const tabs = [['Chapters', ['chapters'], true], ['About the story', ['details', 'copies'], true], ['Schedule', ['plan'], lots], ['Numbers', ['numbers'], isOnline(slug) || proj.host], ['Glossary', ['glossary'], glossary], ['Earnings', ['money', 'readers'], sells]].filter(([, g, on]) => on || g.includes(tab));
+  if (tab !== 'copies' && !(proj.copies || {}).allowed) tabs.find(([l]) => l === 'About the story')[1] = ['details']; // no download file without permission to copy
+  const parts = { details: 'Details', copies: 'Download file', money: 'Selling', readers: 'Readers & money' };
   const [, group] = tabs.find(([, g]) => g.includes(tab)) || tabs[0];
-  const body = tab === 'plan' ? novelSchedule(proj, data, slug) : tab === 'glossary' ? novelGlossary(proj, data, slug) : tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
+  const body = tab === 'numbers' ? novelNumbers(proj, slug) : tab === 'plan' ? novelSchedule(proj, data, slug) : tab === 'glossary' ? novelGlossary(proj, data, slug) : tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   const cover = coverOf({ slug, title: nv.title, cover: nv.cover });
   const n = ws.novels.find((x) => x.slug === slug);
   const total = proj.entries.reduce((sum, e) => sum + (data.words[e.id] || 0), 0);
   const head = h('header', { class: 'novel-head tone' },
-    h('a', { href: `#/novel/${slug}/details`, 'aria-label': 'Change the cover' }, cover),
+    h('button', { type: 'button', class: 'cover-button', 'aria-label': 'Change the cover', title: 'Change the cover', onclick: () => openCover(proj, slug) }, cover, h('i', {}, icon('picture'))),
     h('div', {},
       h('h1', {}, nv.title),
       h('p', {}, [shelfLine(n), total ? `${total.toLocaleString()} words` : null].filter(Boolean).join(' · ')),
       h('div', { class: 'head-actions' },
-        h('a', { class: 'button', href: '#/publish' }, icon('upload'), 'Publish'),
+        isOnline(slug) && !ws.online.changed ? h('button', { type: 'button', onclick: () => copyText(novelPageUrl(slug), 'Link copied. Send it to someone!') }, icon('link'), 'Copy the link') : h('a', { class: 'button', href: '#/publish' }, icon('upload'), isOnline(slug) ? 'Update' : 'Publish'),
         h('button', { type: 'button', class: 'plain', title: 'See it as readers will, in the Serial Reader app. Nothing is uploaded.', onclick: () => previewInReader(slug) }, icon('eye'), 'Preview'),
         h('button', { type: 'button', class: 'plain icon-only', 'aria-label': 'More', onclick: () => novelMore(proj, slug) }, icon('more')))));
   applyTone(head, cover, `${slug}/${nv.cover || nv.title}`);
@@ -551,20 +551,42 @@ async function viewNovel(slug, tab) {
 
 // Everything else you can do with a novel, one tap away instead of on the page.
 function novelMore(proj, slug) {
-  const live = ReaderLink.liveNovelLink(proj.novel.address);
+  const live = liveLink(slug, proj.novel.address);
   const close = (fn) => () => { dlg.close(); if (fn) fn(); };
   const dlg = modal(proj.novel.title, h('div', { class: 'menu' },
+    h('a', { href: `#/novel/${slug}/plan`, onclick: close() }, icon('calendar'), h('span', {}, h('strong', {}, 'Schedule'), 'Plan the days your chapters come out')),
+    h('a', { href: `#/novel/${slug}/glossary`, onclick: close() }, icon('list'), h('span', {}, h('strong', {}, 'Glossary'), 'Names and places readers can look up, without spoilers')),
+    h('a', { href: `#/novel/${slug}/money`, onclick: close() }, icon('heart'), h('span', {}, h('strong', {}, 'Earnings'), 'Early chapters, memberships and tips')),
     h('a', { href: `#/novel/${slug}/find`, onclick: close() }, icon('search'), h('span', {}, h('strong', {}, 'Find and replace'), 'In every chapter at once')),
     h('a', { href: `#/novel/${slug}/import`, onclick: close() }, icon('upload'), h('span', {}, h('strong', {}, 'Import chapters'), 'From Word, an e-book or a text file')),
     h('button', { type: 'button', onclick: close(() => openEbook(proj, slug)) }, icon('ebook'), h('span', {}, h('strong', {}, 'Download as e-book'), 'What readers see, or everything for a beta reader')),
-    h('button', { type: 'button', onclick: close(() => openCoverMaker(proj, slug).catch(fail)) }, icon('picture'), h('span', {}, h('strong', {}, 'Make a cover'), 'Drawn from your title')),
-    live ? h('a', { href: ReaderLink.openUrl(readerApp(), live), target: '_blank', rel: 'noopener', onclick: close() }, icon('external'), h('span', {}, h('strong', {}, 'Open in Serial Reader'), `Works once your files are at ${new URL(live).host}`)) : null));
+    h('button', { type: 'button', onclick: close(() => openCover(proj, slug)) }, icon('picture'), h('span', {}, h('strong', {}, 'Change the cover'), 'Your own picture, or one drawn from the title')),
+    h('button', { type: 'button', onclick: close(() => saveProof(slug)) }, icon('download'), h('span', {}, h('strong', {}, 'Save proof that I wrote it'), 'Your drafts with their dates, in one file')),
+    live ? h('a', { href: ReaderLink.openUrl(readerApp(), live), target: '_blank', rel: 'noopener', onclick: close() }, icon('external'), h('span', {}, h('strong', {}, 'Open in Serial Reader'), isOnline(slug) ? 'As readers see it now' : `Works once your files are at ${new URL(live).host}`)) : null,
+    h('button', { type: 'button', class: 'danger-text', onclick: close(() => deleteNovel(proj, slug)) }, icon('trash'), h('span', {}, h('strong', {}, 'Delete this novel'), 'You can put it back for 30 days'))));
 }
 
-function statusText(e) {
-  if (!e.published) return h('span', { class: 'chip' }, 'Draft');
-  if (isFuture(e.published)) return h('span', { class: 'chip accent' }, icon('clock'), fmtDate(e.published));
-  return h('span', { class: 'small muted' }, new Date(e.published).toLocaleDateString(undefined, { dateStyle: 'medium' }));
+async function deleteNovel(proj, slug) {
+  const online = isOnline(slug) ? ' Readers can still open it until you publish again.' : '';
+  if (!confirm(`Delete “${proj.novel.title}”? You can put it back for 30 days.${online}`)) return;
+  try {
+    await flush();
+    await api('DELETE', `api/novels/${slug}`);
+    location.hash = '#/';
+    toast(`Deleted “${proj.novel.title}”.`, { label: 'Undo', run: async () => { await api('POST', `api/novels/${slug}/restore`); location.hash = `#/novel/${slug}`; } });
+  } catch (e) { fail(e); }
+}
+
+// Where a chapter stands: 'draft', 'planned' (its day is still to come), 'out' (readers have it), or 'ready'
+// (its day has come, but it hasn't been put online yet).
+const standing = (e) => (!e.published ? 'draft' : isFuture(e.published) ? 'planned' : e.released && !ws.offline ? 'out' : 'ready');
+function statusText(e, behind) {
+  const at = standing(e);
+  if (at === 'draft') return h('span', { class: 'chip' }, 'Draft');
+  if (at === 'planned') return h('span', { class: 'chip accent' }, icon('clock'), fmtDate(e.published));
+  if (at === 'ready') return h('span', { class: 'chip warn' }, 'Not online yet');
+  if (behind) return h('span', { class: 'chip warn', title: 'Readers still have the earlier version' }, 'Changed since');
+  return h('span', { class: 'small muted' }, dayOnly.format(new Date(e.published)));
 }
 function accessText(e) {
   if (e.type === 'notice' || e.access !== 'locked') return null;
@@ -572,6 +594,8 @@ function accessText(e) {
   return h('span', { class: 'chip warn' }, icon('lock'), 'Early access');
 }
 const entryLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? `${e.label || 'Side story'}` : `Chapter ${e.number}`);
+// "Chapter 3: Low Tide", but just "Chapter 3" for one that has no other title.
+const entryName = (e) => (!e.title || e.title === entryLabel(e) ? entryLabel(e) : `${entryLabel(e)}: ${e.title}`);
 
 function novelChapters(proj, data, slug) {
   const add = (type) => async () => {
@@ -584,40 +608,53 @@ function novelChapters(proj, data, slug) {
   const vols = new Map((proj.novel.volumes || []).map((v) => [v.id, v.title]));
   const story = proj.entries.filter((e) => e.type !== 'notice').sort((a, b) => a.number - b.number);
   const notices = proj.entries.filter((e) => e.type === 'notice').sort((a, b) => Date.parse(b.published || 0) - Date.parse(a.published || 0));
+  const changed = new Set(data.behind || []);
   const row = (e) => h('li', { class: 'entry-row' },
     h('a', { href: `#/novel/${slug}/entry/${e.id}` },
       h('span', { class: 'num', 'aria-hidden': 'true' }, e.type === 'chapter' ? String(e.number) : icon(e.type === 'notice' ? 'bell' : 'feather')),
-      h('span', { class: 'entry-text' }, h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty'].filter(Boolean).join(' · '))),
-      h('span', { class: 'meta' }, accessText(e), statusText(e))));
+      h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty'].filter(Boolean).join(' · '))),
+      h('span', { class: 'meta' }, accessText(e), statusText(e, changed.has(e.id)))));
+  const behind = (data.behind || []).filter((id) => proj.entries.some((e) => e.id === id && standing(e) === 'out'));
+  const behindLine = behind.length ? h('div', { class: 'notice slim' }, h('span', {}, behind.length === 1 ? 'You changed a chapter readers already have. They still see the earlier version.' : `You changed ${behind.length} chapters readers already have. They still see the earlier versions.`), h('button', { type: 'button', class: 'plain', onclick: (e) => publishFromHere(e.currentTarget) }, 'Send the changes')) : null;
   // Chapters under the name of their volume, when the novel has volumes.
-  const groups = [];
-  for (const e of story) {
-    const name = vols.get(e.volume) || '';
-    if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, list: [] });
-    groups[groups.length - 1].list.push(e);
-  }
+  const listed = (chapters) => {
+    const groups = [];
+    for (const e of chapters) {
+      const name = vols.get(e.volume) || '';
+      if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, list: [] });
+      groups[groups.length - 1].list.push(e);
+    }
+    return groups.map((g) => h('section', {}, g.name ? h('h2', { class: 'volume' }, g.name) : null, h('ul', { class: 'entries' }, g.list.map(row))));
+  };
+  // A long novel shows its newest chapters first: that's where the author is working.
+  const FEW = 100;
+  const chapters = h('div', {}, story.length > FEW
+    ? [listed(story.slice(-FEW).reverse()), h('button', { type: 'button', class: 'plain', onclick: () => { const at = scrollY; fill(chapters, listed([...story].reverse())); scrollTo(0, at); chapters.querySelectorAll('.entry-row a')[FEW].focus({ preventScroll: true }); } }, `Show the ${(story.length - FEW).toLocaleString()} earlier chapters`)]
+    : listed(story));
   return h('div', {},
-    h('div', { class: 'actions-row' },
-      h('button', { onclick: add('chapter') }, '+ New chapter'),
-      h('button', { class: 'plain', onclick: add('extra') }, '+ Side story'),
-      h('button', { class: 'plain', onclick: add('notice') }, '+ News for readers')),
+    behindLine,
+    story.length ? h('div', { class: 'actions-row' },
+      h('button', { onclick: add('chapter') }, icon('plus'), 'New chapter'),
+      h('button', { class: 'plain', onclick: () => {
+        const dlg = modal('Something else', h('div', { class: 'menu' },
+          h('button', { type: 'button', onclick: () => { dlg.close(); add('extra')(); } }, icon('feather'), h('span', {}, h('strong', {}, 'Side story'), 'An extra that sits between chapters')),
+          h('button', { type: 'button', onclick: () => { dlg.close(); add('notice')(); } }, icon('bell'), h('span', {}, h('strong', {}, 'News for readers'), 'A short message, such as “back in March”')),
+          h('a', { href: `#/novel/${slug}/import`, onclick: () => dlg.close() }, icon('upload'), h('span', {}, h('strong', {}, 'Chapters I’ve already written'), 'From Word, an e-book or a text file'))));
+      } }, 'Add something else')) : null,
     story.length
-      ? groups.map((g) => h('section', {}, g.name ? h('h2', { class: 'volume' }, g.name) : null, h('ul', { class: 'entries' }, g.list.map(row))))
+      ? chapters
       : emptyState('feather', 'Every story starts with one line', 'Nobody sees it until you say so.', h('button', { onclick: add('chapter') }, 'Write chapter 1')),
-    notices.length ? h('section', {}, h('h2', { class: 'volume' }, 'News for readers'), h('ul', { class: 'entries' }, notices.map(row))) : null);
+    notices.length ? h('section', {}, h('h2', { class: 'volume' }, 'News for readers'), h('ul', { class: 'entries' }, notices.map(row))) : null,
+    (proj.bin || []).length ? h('details', { class: 'bin' }, h('summary', {}, plural(proj.bin.length, 'deleted chapter')), h('ul', { class: 'plain-list' }, [...proj.bin].reverse().map((x) => h('li', {}, h('span', {}, x.entry.title, h('span', { class: 'small muted' }, `, deleted ${whenText(x.at)}`)), h('button', { type: 'button', class: 'link-button', onclick: () => putBack(slug, x.id) }, 'Put it back'))))) : null);
+}
+async function putBack(slug, id) {
+  try { await flush(); const e = await api('POST', `api/novels/${slug}/entries/${id}/restore`); toast(`“${e.title}” is back.`); if (location.hash === `#/novel/${slug}`) route(); else location.hash = `#/novel/${slug}`; } catch (err) { fail(err); }
 }
 
 function novelDetails(proj, slug) {
   const nv = proj.novel;
+  const hosted = Boolean(ws.online.address && (nv.address || '').startsWith(ws.online.address)); // it lives at the address in the account
   nv.links = nv.links || []; nv.volumes = nv.volumes || []; nv.credits = nv.credits || [];
-  const coverInput = h('input', { type: 'file', accept: 'image/*', onchange: async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      await flush();
-      await api('POST', `api/novels/${slug}/files`, { kind: 'cover', name: f.name, data: await fileToBase64(f) });
-      toast('Cover saved'); route();
-    } catch (err) { fail(err); }
-  } });
   return h('div', {},
     h('div', { class: 'panel' },
       field('Title', text(nv, 'title', { max: 300, dropEmpty: false })),
@@ -625,17 +662,16 @@ function novelDetails(proj, slug) {
       field('Blurb', text(nv, 'summary', { multiline: true, max: 5000, rows: 5, placeholder: 'What readers see first. A few sentences about the story.' })),
       field('Is it finished?', select(nv, 'status', STATUSES))),
     h('div', { class: 'panel' }, h('h2', {}, 'Cover'),
-      h('div', { class: 'row' },
-        nv.cover ? picture(`api/novels/${slug}/files/${nv.cover}?t=${Date.now()}`, { class: 'shrink cover-preview', alt: '' }) : null,
+      h('div', { class: 'cover-row' },
+        h('button', { type: 'button', class: 'cover-button', 'aria-label': 'Change the cover', onclick: () => openCover(proj, slug) }, coverOf({ slug, title: nv.title, cover: nv.cover })),
         h('div', {},
-          field(nv.cover ? 'Choose a different cover' : 'Choose a cover picture', coverInput, 'A picture file under 2 MB.'),
-          h('div', { class: 'cover-make-row' }, h('span', { class: 'hint' }, nv.cover ? 'Or design a new one here, from your title:' : 'No picture? Design one here, from your title:'), coverMakerButton(proj, slug)),
-          nv.cover ? field('Describe the cover in words', text(nv, 'cover_alt', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “A white lighthouse on a dark marsh at night”' }), 'Needed: read aloud to readers who can’t see it.') : null))),
+          h('button', { type: 'button', class: 'plain', onclick: () => openCover(proj, slug) }, icon('picture'), nv.cover ? 'Change the cover' : 'Use my own picture'),
+          nv.cover ? field('What’s on it?', text(nv, 'cover_alt', { multiline: true, max: 1000, rows: 2, placeholder: 'e.g. “A white lighthouse on a dark marsh at night”' }), 'Read aloud to readers who can’t see it.') : h('p', { class: 'hint' }, 'This one was drawn from your title. Readers see it until you bring your own.')))),
     h('div', { class: 'panel' }, h('h2', {}, 'Who is it for?'),
       field('Age rating', select(nv, 'rating', RATINGS)),
       field('Content warnings', warningsPicker(nv, 'warnings'), 'Tick anything readers might want to know before they start.'),
       field('Genres and tags', commaList(nv, 'tags', 'fantasy, mystery, slow burn'), 'Separate with commas.')),
-    rightsPanel(nv),
+    rightsPanel(proj),
     h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'More options'), h('span', { class: 'hint' }, 'Web address, language, volumes, links, connected stories, credits')),
       h('h3', {}, 'Connected stories'), h('p', { class: 'hint' }, 'A sequel, an earlier edition, another story in the same world, or the original a fan work is based on.'),
       listEditor(nv.related = nv.related || [], (r, remove) => h('div', { class: 'row' },
@@ -643,7 +679,7 @@ function novelDetails(proj, slug) {
         field('Its web address', text(r, 'url', { type: 'url', placeholder: 'https://…/novel.json' })),
         field('Its title', text(r, 'title', { max: 300, placeholder: 'optional' })), removeBtn(remove)),
       () => ({ rel: 'sequel', url: '' }), '+ Add a connected story'),
-      field('Web address', text(nv, 'address', { type: 'url', placeholder: 'https://my-novel.example/' }), isPretend(nv.address)
+      hosted ? h('p', {}, h('strong', {}, 'Web address: '), h('a', { href: nv.address, target: '_blank', rel: 'noopener' }, nv.address.replace(/^https?:\/\//, ''))) : field('Web address', text(nv, 'address', { type: 'url', placeholder: 'https://my-novel.example/' }), account().available ? 'Only if this novel lives on your own website. Leave it alone and it goes to the address in your account.' : isPretend(nv.address)
         ? 'This is a pretend address for trying things out. Before you publish for real, change it to the web address where you will upload your files.'
         : 'Where you will upload your files. Readers follow this address.'),
       h('div', { class: 'row' },
@@ -663,31 +699,58 @@ function novelDetails(proj, slug) {
       h('p', { class: 'hint' }, `Permanent id: ${nv.id}. Made once; it never changes, even if you move your novel.`)));
 }
 
-// identity §4: what others may do with the story, in words and as a licence apps understand.
-function rightsPanel(nv) {
-  nv.license = nv.license || {};
+// identity 4: what others may do with the story, asked as plain questions (lib/rights.js turns the answers
+// into a licence apps understand).
+function rightsPanel(proj) {
+  const nv = proj.novel;
+  nv.license = nv.license || { id: 'all-rights-reserved' };
+  nv.ai = nv.ai || {};
+  nv.made = nv.made || {};
+  const c = proj.copies = proj.copies || { allowed: false, bundle: true, mirrors: [], p2p: [] };
+  const a = Rights.answersFor(nv.license.id);
+  const rules = h('div', {});
+  const shown = h('p', { class: 'reads' });
   const year = new Date().getFullYear();
-  const who = (ws.author && ws.author.name) || 'Your Name';
-  const rightsBox = text(nv, 'rights', { multiline: true, max: 2000, rows: 2, placeholder: `© ${year} ${who}. All rights reserved.` });
-  const urlBox = field('Web page with your terms', text(nv.license, 'url', { type: 'url', placeholder: 'https://…' }));
-  urlBox.hidden = nv.license.id !== 'custom';
-  const pick = select(nv.license, 'id', LICENSES, { onchange: () => {
-    urlBox.hidden = nv.license.id !== 'custom';
+  const who = (ws.author && ws.author.name) || 'Your name';
+  const save = () => {
+    nv.license.id = Rights.idFor(a);
     if (nv.license.id !== 'custom') delete nv.license.url;
-    // Fill in the words to match, unless the author already wrote their own.
-    const words = LICENSE_WORDS[nv.license.id];
-    const current = (nv.rights || '').trim();
-    if (words && (!current || Object.values(LICENSE_WORDS).some((w) => current.endsWith(w)))) {
-      nv.rights = rightsBox.value = `© ${year} ${who}. ${words}`;
-    }
-  } });
-  return h('div', { class: 'panel' }, h('h2', {}, 'Your rights'),
-    h('p', { class: 'hint' }, 'You keep the copyright to your story. Here you say what readers and others may do with it.'),
-    field('What may others do?', pick, 'Reader apps explain your choice to readers in plain words.'),
-    urlBox,
+    if (Rights.isOurLine(nv.rights)) delete nv.rights; // the desk writes the matching line when it publishes
+    markDirty(); draw();
+  };
+  const ask = (question, key, options) => h('fieldset', { class: 'ask' }, h('legend', {}, question),
+    options.map(([v, label]) => h('label', { class: 'check' }, h('input', { type: 'radio', name: `r-${key}`, checked: a[key] === v, onchange: () => { a[key] = v; save(); } }), label)));
+  const draw = () => {
+    fill(rules,
+      a.ask === 'no' ? h('div', { class: 'indent' },
+        ask('Do they have to say you wrote it?', 'credit', [[true, 'Yes'], [false, 'No, I give it up completely']]),
+        a.credit ? ask('May they make money from it?', 'money', [[false, 'No'], [true, 'Yes']]) : null,
+        a.credit ? ask('May they change it: translate it, record it, write their own version?', 'change', [['no', 'No'], ['same', 'Yes, if they share theirs the same way'], ['yes', 'Yes']]) : null,
+        h('p', { class: 'notice warn' }, h('strong', {}, 'You can’t take this back. '), 'You can stop offering it later, but anyone who already has a copy may keep using it under these rules.')) : null,
+      a.ask === 'own' ? h('div', { class: 'indent' }, field('Web page with your terms', text(nv.license, 'url', { type: 'url', placeholder: 'https://…' }))) : null);
+    const r = Rights.LICENSES[nv.license.id] || Rights.LICENSES['all-rights-reserved'];
+    fill(shown, h('strong', {}, 'Readers will see: '), `“${r.readers}”`, r.name ? h('span', { class: 'muted' }, ` (${r.name})`) : null);
+  };
+  draw();
+  const yesNo = (key) => h('select', { onchange: (e) => { if (e.target.value === '') delete nv.ai[key]; else nv.ai[key] = e.target.value === 'yes'; markDirty(); } }, [['no', 'No'], ['yes', 'Yes'], ['', 'I’d rather not say']].map(([v, l]) => h('option', { value: v, selected: v === (nv.ai[key] === undefined ? '' : nv.ai[key] ? 'yes' : 'no') ? 'selected' : null }, l)));
+  const how = [['', 'I’d rather not say'], ['human', 'By a person'], ['ai-assisted', 'By a person, with help from AI'], ['ai', 'By AI']];
+  return h('div', { class: 'panel', id: 'rights' }, h('h2', {}, 'Your rights'),
+    h('p', {}, 'The story is yours the moment you write it down, whatever you choose here. ', h('a', { href: '#/help/copyright' }, 'Who owns what')),
+    h('fieldset', { class: 'ask' }, h('legend', {}, 'If someone wants to put your story on their site, translate it or sell it, do they have to ask you?'),
+      [['yes', 'Yes, ask me first', 'Most authors choose this.'], ['no', 'No, they can go ahead, with some rules'], ['own', 'I have my own terms, on a web page']].map(([v, l, hint]) => radio('r-ask', a.ask === v, l, () => { a.ask = v; save(); }, hint))),
+    rules,
+    checkbox(c, 'allowed', 'Readers may pass on exact copies of the free chapters, with my name on', { keepFalse: true }),
+    h('p', { class: 'hint indent' }, 'It helps your story survive if your website ever disappears. Paid chapters are never included. Copies that are out stay out, even if you change your mind.'),
+    shown,
+    h('h3', {}, 'AI'),
+    h('div', { class: 'row' }, field('May companies train AI on it?', yesNo('training')), field('May an AI quote it to answer people?', yesNo('answers'))),
+    h('p', { class: 'hint' }, 'Honest companies look for this and follow it. It can’t stop the others, but it puts your “no” in writing.'),
+    h('div', { class: 'row' }, field('How was the text written?', select(nv.made, 'text', how)), field('How was the cover made?', select(nv.made, 'cover', how))),
+    h('h3', {}, 'Contact'),
+    field('Where should people write to ask?', text(nv, 'rights_contact', { placeholder: 'an email address or a web page' }), 'Everyone can see this. Writing under a pen name? Use an address made for it.'),
     checkbox(nv, 'unlisted', 'Keep it out of clubs and Discover'),
-    field('In your own words', rightsBox, 'Reader apps show this too.'),
-    field('Contact for rights questions', text(nv, 'rights_contact', { placeholder: 'rights@your-name.example or https://…' }), 'Optional. Where people can ask to translate or adapt this story, or report a copy.'));
+    h('details', {}, h('summary', {}, 'Write the copyright line myself'),
+      field('Copyright line', text(nv, 'rights', { multiline: true, max: 2000, rows: 2, placeholder: Rights.rightsLine(nv.license.id === 'custom' ? 'custom' : nv.license.id, year, who) }), 'Leave it empty and the desk writes it for you.')));
 }
 
 // What a reader app would see, to work out the ways to unlock each chapter (monetization §3).
@@ -720,9 +783,9 @@ function novelMoney(proj, slug) {
     fill(overview, locked.length ? h('ul', { class: 'entries' }, locked.map((e) => {
       const { ways, buyable } = waysFor(proj, e);
       return h('li', { class: 'entry-row' }, h('a', { href: `#/novel/${slug}/entry/${e.id}` }, h('span', { class: 'num', 'aria-hidden': 'true' }, e.number ? String(e.number) : icon('feather')),
-        h('span', { class: 'entry-text' }, h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title),
+        h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title),
           buyable ? h('span', { class: 'small muted' }, waysText(ways).join(' · ')) : h('span', { class: 'small bad-text' }, 'Nobody can buy this yet. Give it a price, or add an offer below.'))));
-    })) : h('p', { class: 'muted' }, 'No early-access chapters. To sell one, open the chapter and choose “Only paying readers for now”.'));
+    })) : h('p', { class: 'muted' }, `No early-access chapters. To sell one, open the chapter, press ${(nv.offers || []).length || proj.host || nv.connect.page ? 'the button at the top right' : '“Publish”, then “More options” and “Sell it early”'}, and choose “Only paying readers for now”.`));
   };
   drawOverview();
   const offerGuard = (o) => ({
@@ -743,14 +806,14 @@ function novelMoney(proj, slug) {
       if (s === 'entries') {
         delete o.volume; o.entries = o.entries || [];
         fill(scopeBox, proj.entries.filter((e) => e.type !== 'notice').sort((a, b) => a.number - b.number).map((e) => h('label', { class: 'check' },
-          h('input', { type: 'checkbox', checked: o.entries.includes(e.id), onchange: (ev) => { o.entries = ev.target.checked ? [...o.entries, e.id] : o.entries.filter((x) => x !== e.id); markDirty(); drawOverview(); } }), `${entryLabel(e)}: ${e.title}`)));
+          h('input', { type: 'checkbox', checked: o.entries.includes(e.id), onchange: (ev) => { o.entries = ev.target.checked ? [...o.entries, e.id] : o.entries.filter((x) => x !== e.id); markDirty(); drawOverview(); } }), entryName(e))));
       }
       if (user) markDirty();
       drawOverview();
     };
     const scopeSelect = h('select', { onchange: (e) => drawScope(e.target.value) }, [['all', 'The whole story'], ['volume', 'One volume'], ['entries', 'Chapters I choose']].filter(([v]) => o.type !== 'bundle' || v !== 'all').map(([v, l]) => h('option', { value: v, selected: v === scope ? 'selected' : null }, l)));
     queueMicrotask(() => drawScope(o.type === 'bundle' && scope === 'all' ? 'volume' : scope, o.type === 'bundle' && scope === 'all'));
-    if (o.type !== 'wait') o.price = o.price || [{ currency: 'INR' }];
+    if (o.type !== 'wait') o.price = o.price || [{ currency: homeCurrency() }];
     const [kindName, kindHint] = OFFER_TYPES[o.type] || [o.type, ''];
     const line = h('summary', {});
     const drawLine = () => fill(line, h('span', { class: 'entry-text' }, h('strong', {}, o.title || kindName),
@@ -805,7 +868,7 @@ function novelMoney(proj, slug) {
 }
 
 function novelCopies(proj, slug) {
-  proj.copies = proj.copies || { allowed: true, bundle: true, mirrors: [], p2p: [] };
+  proj.copies = proj.copies || { allowed: false, bundle: true, mirrors: [], p2p: [] };
   const c = proj.copies;
   const p2pMsg = h('div', { class: 'hint' });
   const p2pBox = h('textarea', { rows: 3, 'aria-label': 'Peer-to-peer links', placeholder: 'magnet:?xt=…   or   ipfs://…   or   ipns://…', oninput: (e) => {
@@ -816,14 +879,8 @@ function novelCopies(proj, slug) {
   } }, (c.p2p || []).join('\n'));
   const verifyOut = h('div', {});
   const rep = lastResult && lastResult.reports.find((r) => r.slug === slug);
-  const signed = ws.key.has && ws.key.present && !ws.key.example;
   return h('div', {},
-    h('div', { class: 'panel' }, h('h2', {}, 'Let readers keep copies'),
-      checkbox(c, 'allowed', 'Yes, anyone may keep and share exact copies of the free parts of this story', { keepFalse: true }),
-      h('p', {}, 'This helps your story survive: if your website ever disappears, readers, libraries and other sites can still have it. Paid chapters are never copied, and every copy can be checked against your seal, so nobody can change your words and pass them off as yours.'),
-      h('p', { class: 'hint' }, 'Good to know: copies can outlive your website. If you take the story down later, reader apps respect that, but copies already shared stay shared, under the terms in “Your rights”.')),
-    h('div', { class: 'panel' }, h('h2', {}, 'Your seal'),
-      signed ? h('p', {}, 'Sealed for you every time you publish.') : h('p', {}, ws.key.example ? 'Using the practice seal. ' : 'No seal yet. ', h('a', { href: '#/profile' }, 'Set up your seal'), '.')),
+    c.allowed ? null : h('div', { class: 'notice' }, 'You haven’t allowed readers to pass on copies, so no download file goes out with your story. You can change that in ', h('a', { href: `#/novel/${slug}/details` }, 'Details, Your rights'), '.'),
     h('div', { class: 'panel' }, h('h2', {}, 'A single file with the whole story'),
       checkbox(c, 'bundle', 'Make a download file (ZIP) of the free parts every time I publish', { keepFalse: true }),
       h('p', { class: 'hint' }, 'One file readers can download to read offline or keep, and that you can use as a backup or to move to a new host.'),
@@ -841,131 +898,9 @@ function novelCopies(proj, slug) {
       h('p', { class: 'hint' }, 'This app makes the download file, a .torrent file next to it, and its magnet link, but doesn’t connect to any network itself. To share it, open the .torrent file in a torrent program (or add the file to an IPFS program) and leave it running. Each new publish makes a new file with a new link, and that link can’t be written inside the story file itself (the story file is inside the download), so share it on your web page.')));
 }
 
-// ---------- publish ----------
-
-function fixLink(p) {
-  if (p.where === 'Profile') return '#/profile';
-  if (!p.slug) return null;
-  if (p.entry) return `#/novel/${p.slug}/entry/${p.entry}`;
-  if (/connect|offer|price|locked/i.test(p.message)) return `#/novel/${p.slug}/money`;
-  if (/seal/i.test(p.message)) return '#/profile';
-  return `#/novel/${p.slug}/details`;
-}
-
-// Published files, grouped by web address: { "novel.example": [{ name, size }] }
-function groupFiles(files) {
-  const groups = new Map();
-  for (const f of files || []) {
-    const i = f.path.indexOf('/');
-    const host = f.path.slice(0, i);
-    if (!groups.has(host)) groups.set(host, []);
-    groups.get(host).push({ name: f.path.slice(i + 1), size: f.size });
-  }
-  return groups;
-}
-
-function viewPublish() {
-  const out = h('div', { 'aria-live': 'polite' });
-  const problemList = (list) => h('ul', { class: 'problems' }, list.map((p) => {
-    const link = fixLink(p);
-    return h('li', { class: p.level }, h('span', { class: 'where' }, `${p.where}: `), p.message, link ? h('span', {}, ' ', h('a', { href: link }, 'Fix this')) : null);
-  }));
-  const download = async (which = 'export', name = 'my-published-files.zip') => {
-    if (!window.osaLocal) return h('a', { href: `api/${which}.zip`, download: name }).click();
-    const r = await window.osaLocal.request('GET', `api/${which}.zip`);
-    if (!r.file) return toast((r.json && r.json.error) || 'Publish first.');
-    const url = URL.createObjectURL(new Blob([r.file.bytes], { type: 'application/zip' }));
-    h('a', { href: url, download: name }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  };
-  // Locked chapters for the author's own host: shown apart, with a plain warning.
-  const forHost = (r) => {
-    const sites = [...groupFiles(r.private.files)];
-    const texts = r.private.files.filter((f) => /\/texts\/[^/]+\.md$/.test(f.path)).length;
-    return h('section', { class: 'panel host-files' },
-      h('h2', {}, icon('lock'), 'For your host only'),
-      h('p', {}, `${texts === 1 ? 'Your locked chapter is' : `Your ${texts} locked chapters are`} ready for your host, with hidden details removed from their pictures. `,
-        h('strong', {}, 'Don’t upload these with your public files.'), isWeb() ? ' Give the ZIP file’s folder for each site to your host as its private folder.' : ' Give your host the folder for each site as its private folder.'),
-      h('ul', { class: 'plain-list' }, sites.map(([site, list]) => h('li', {}, h('span', { class: 'mono' }, isWeb() ? `${site}/` : `${r.private.dir}/${site}`), h('span', { class: 'muted' }, ` — ${list.length} file${list.length === 1 ? '' : 's'}`)))),
-      isWeb()
-        ? h('button', { class: 'plain shrink', onclick: () => download('private', 'for-my-host-only.zip') }, 'Download locked chapters (ZIP)')
-        : h('button', { class: 'plain shrink', onclick: () => api('POST', 'api/open-export', { which: 'private' }).catch(fail) }, 'Show locked chapters'));
-  };
-  // The web version previews from memory; the local version from its pretend web host.
-  const previewLink = (rep) => window.osaLocal
-    ? h('button', { class: 'plain shrink', onclick: () => { const u = window.osaLocal.preview(rep.folder); if (u) window.open(u, '_blank', 'noopener'); } }, `Preview “${rep.title}”`)
-    : h('a', { class: 'button plain shrink', href: `sites/${rep.folder}`, target: '_blank', rel: 'noopener' }, `Preview “${rep.title}”`);
-  // One line per novel: what goes out and what stays private, from the check of what is on the desk now.
-  const lineOf = (n, r) => {
-    const rep = r && r.reports.find((x) => x.slug === n.slug);
-    const c = { out: rep ? rep.released : n.counts.released, soon: rep ? rep.scheduled.length : n.counts.scheduled, drafts: rep ? rep.drafts : n.counts.draft };
-    return [c.out ? `${plural(c.out, 'chapter')} out` : 'Nothing out yet', c.soon ? `${c.soon} on the way` : null, c.drafts ? `${plural(c.drafts, 'draft')} ${c.drafts === 1 ? 'stays' : 'stay'} private` : null].filter(Boolean).join(' · ');
-  };
-  const shelf = h('ul', { class: 'going' });
-  const drawShelf = (r) => fill(shelf, ws.novels.map((n) => h('li', {}, h('a', { href: `#/novel/${n.slug}` }, coverOf(n), h('span', {}, h('strong', {}, n.title), h('span', { class: 'small muted' }, lineOf(n, r)))))));
-  const findings = (r) => {
-    const of = (level) => r.problems.filter((p) => p.level === level);
-    const [errors, warnings, notes] = [of('error'), of('warning'), of('note')];
-    return [
-      errors.length ? h('section', { class: 'panel' }, h('h2', {}, errors.length === 1 ? 'One thing to fix first' : `${errors.length} things to fix first`), problemList(errors)) : null,
-      warnings.length ? h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, `${plural(warnings.length, 'thing')} worth a look`), h('span', { class: 'hint' }, 'You can still publish')), problemList(warnings)) : null,
-      notes.length ? h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'Good to know')), problemList(notes)) : null,
-    ];
-  };
-  const ready = (r) => {
-    const groups = groupFiles(r.files);
-    const total = (r.files || []).reduce((n, f) => n + f.size, 0);
-    const sites = r.reports.filter((rep) => rep.folder);
-    const due = r.reports.map((rep) => rep.nextChange).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-    return [
-      h('section', { class: 'success' },
-        h('h2', {}, 'Your files are ready'),
-        h('p', {}, `${plural(r.reports.reduce((n, rep) => n + rep.released, 0), 'chapter')} in ${plural((r.files || []).length, 'file')}, ${kb(total)}${r.reports.every((x) => x.signed) ? ', sealed by you' : ', without a seal'}. Nothing is online yet.`),
-        h('div', { class: 'row' },
-          isWeb()
-            ? h('button', { class: 'big shrink', onclick: () => download() }, icon('download'), 'Download my files (ZIP)')
-            : h('button', { class: 'big shrink', onclick: () => api('POST', 'api/open-export', {}).catch(fail) }, 'Show my files'),
-          sites.map((rep) => readerButton(rep.slug, sites.length > 1 ? `Preview “${rep.title}”` : 'Preview in Serial Reader')))),
-      r.private ? forHost(r) : null,
-      h('section', { class: 'panel' }, h('h2', {}, 'Put it online'),
-        h('ol', { class: 'steps-list' },
-          h('li', {}, `${isWeb() ? 'Unzip the file. ' : ''}There is one folder for each web address. Upload what’s in it to that address, on your web host’s upload page.`),
-          h('li', {}, 'Upload ', h('span', { class: 'mono' }, 'novel.json'), ' and ', h('span', { class: 'mono' }, 'novel.json.sig'), ' last, so nobody finds a chapter that isn’t there yet.'),
-          h('li', {}, 'If your host asks, allow other sites to read the files (“CORS”, value “*”). Reading apps in a browser need it.')),
-        r.reports.map((rep) => openInReader(rep.self)),
-        due ? h('p', { class: 'notice' }, h('strong', {}, `Next one: ${fmtDate(due)}. `), `Publish and upload again after that${isWeb() ? '' : ', or let your computer do it for you (see “Publishing on time” in the README)'}.`) : null),
-      groups.size ? h('details', { class: 'panel' }, h('summary', {}, h('strong', {}, 'What’s inside'), h('span', { class: 'hint' }, plural(groups.size, 'web address', 'web addresses'))),
-        [...groups].map(([host, list]) => h('div', { class: 'file-group' }, h('h3', {}, host),
-          h('ul', {}, list.map((f) => h('li', {}, h('span', { class: 'mono' }, f.name), h('span', { class: 'muted' }, kb(f.size))))))),
-        h('div', { class: 'row' }, sites.map((rep) => previewLink(rep)))) : null,
-    ];
-  };
-  // Checked as soon as the page opens, and again when Publish is pressed; only the newest answer counts.
-  let turn = 0;
-  const run = async (kind) => {
-    const mine = ++turn;
-    await flush();
-    if (kind === 'export') fill(out, h('p', { class: 'muted' }, 'Getting your files ready…'));
-    try {
-      const r = await api('POST', `api/${kind}`, {});
-      if (mine !== turn || !out.isConnected) return;
-      lastResult = r;
-      drawShelf(r);
-      fill(out, kind === 'export' && r.written ? ready(r) : null, findings(r));
-      if (kind === 'export') { await loadWs(); out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-    } catch (e) { if (mine === turn) fill(out, h('div', { class: 'notice bad' }, e.message)); }
-  };
-  drawShelf();
-  fill($app, h('div', { class: 'narrow' },
-    h('h1', {}, 'Publish'),
-    ws.novels.length
-      ? [shelf,
-        h('div', { class: 'publish-go' }, h('button', { class: 'big', onclick: () => run('export') }, 'Publish'),
-          h('p', { class: 'muted' }, isWeb() ? 'You get one ZIP file to upload to your website.' : 'You get a folder to upload to your website.')),
-        out, foundPanel()]
-      : emptyState('book', 'Nothing to publish yet', 'Start a novel first.', h('a', { class: 'button', href: '#/new' }, 'Start a novel'))));
-  if (ws.novels.length) run('check');
-}
-
 // Start once every screen's script has loaded (editor.js and the others come after this file).
-document.addEventListener('DOMContentLoaded', route);
+document.addEventListener('DOMContentLoaded', async () => {
+  if (window.osaReady) await window.osaReady.catch(() => {}); // route() shows what went wrong
+  startAccount();
+  route();
+});

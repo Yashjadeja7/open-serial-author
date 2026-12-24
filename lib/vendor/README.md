@@ -1,6 +1,6 @@
 # Copied reference code
 
-These files are copied unchanged from the Open Serial spec repo, `tools/lib/`, at commit `28c2e18`, with `rules.js` updated from the round-2 working copy (adds the `total_chapters` check and the `based-on` link type) and `epub.js` added from commit `fae28fd` ("The Open Serial contributors"; the spec repo licenses its code under Apache-2.0). They have no package dependencies.
+The first five files are copied unchanged from the Open Serial spec repo, `tools/lib/`, as of Release Candidate 4 ("The Open Serial contributors"; the spec repo licenses its code under Apache-2.0). They have no package dependencies.
 
 | File | What it does |
 |---|---|
@@ -9,5 +9,6 @@ These files are copied unchanged from the Open Serial spec repo, `tools/lib/`, a
 | `offers.js` | Works out every way a reader can unlock a chapter |
 | `rules.js` | The validator's cross-field checks |
 | `epub.js` | Builds an EPUB 3 e-book from chapters in Serial Markdown (uses `serial-markdown.js`) |
+| `words.js` | Not from the spec: the 2,048 words an author's six words are picked from (its source and licence are at the top of the file) |
 
 To update: copy the newer files over these and run `npm test`.

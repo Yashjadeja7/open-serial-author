@@ -7,14 +7,16 @@
 //   node bin/serve-web.js [--base /open-serial-author/] [--port 5190] [--host 127.0.0.1] [--dir dist-web]
 //
 //   --base   serve under a sub-path, as GitHub Pages does (default: the root, "/")
-//   Also from the environment: PORT, HOST, WEB_BASE, and READER_APP_URL, which (when set) replaces the
-//   Serial Reader address in config.json without rebuilding.
+//   Also from the environment: PORT, HOST, WEB_BASE, and without rebuilding: READER_APP_URL (the Serial
+//   Reader address in config.json), ACCOUNTS_URL (the account service people sign in to) and APP_URL (this
+//   copy's own address, needed for signing in: it goes in openserial-client.json).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { typeOf } = require('../lib/api');
 const { HEADERS } = require('../lib/web-headers');
 const { readerAppUrl } = require('../lib/reader-link');
+const { appAddress, accountsUrl, clientInfo, CLIENT_FILE } = require('../lib/sign-in');
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -23,7 +25,7 @@ const TEXT = 'text/plain; charset=utf-8';
 // "/", "open-serial-author", "/a/b/" -> "/", "/open-serial-author/", "/a/b/"
 const cleanBase = (base) => `/${String(base || '/').replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/$/, '/');
 
-function createServer({ dir = path.join(__dirname, '..', 'dist-web'), base = '/', readerApp = process.env.READER_APP_URL } = {}) {
+function createServer({ dir = path.join(__dirname, '..', 'dist-web'), base = '/', readerApp = process.env.READER_APP_URL, app = appAddress(process.env), accounts = process.env.ACCOUNTS_URL } = {}) {
   const DIR = path.resolve(dir);
   const BASE = cleanBase(base);
   const respond = (res, status, type, body) => {
@@ -37,10 +39,12 @@ function createServer({ dir = path.join(__dirname, '..', 'dist-web'), base = '/'
     let rel;
     try { rel = decodeURIComponent(url.pathname.slice(BASE.length)) || 'index.html'; } catch { return respond(res, 400, TEXT, 'Bad address'); }
     if (rel.endsWith('/')) rel += 'index.html';
+    // Another app's sign-in page reads this one from its own server, or in a browser.
+    if (rel === CLIENT_FILE && app) return respond(res, 200, 'application/json; charset=utf-8', JSON.stringify(clientInfo(app), null, 2) + '\n');
     const file = path.resolve(DIR, rel);
     if (!file.startsWith(DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return respond(res, 404, TEXT, 'Not found');
-    if (rel === 'config.json' && readerApp) {
-      const config = { ...JSON.parse(fs.readFileSync(file, 'utf8')), readerAppUrl: readerAppUrl(readerApp) };
+    if (rel === 'config.json' && (readerApp || accounts)) {
+      const config = { ...JSON.parse(fs.readFileSync(file, 'utf8')), ...(readerApp ? { readerAppUrl: readerAppUrl(readerApp) } : {}), ...(accounts ? { accountUrl: accountsUrl(accounts) } : {}) };
       return respond(res, 200, typeOf(file), JSON.stringify(config, null, 2) + '\n');
     }
     if (req.method === 'HEAD') return respond(res, 200, typeOf(file), '');

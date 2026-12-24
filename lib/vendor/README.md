@@ -1,6 +1,6 @@
 # Copied reference code
 
-The first five files are copied unchanged from the Open Serial spec repo, `tools/lib/`, as of Release Candidate 3 ("The Open Serial contributors"; the spec repo licenses its code under Apache-2.0). They have no package dependencies.
+The first five files are copied unchanged from the Open Serial spec repo, `tools/lib/`, as of Release Candidate 4 ("The Open Serial contributors"; the spec repo licenses its code under Apache-2.0). They have no package dependencies.
 
 | File | What it does |
 |---|---|

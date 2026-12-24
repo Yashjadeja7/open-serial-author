@@ -130,7 +130,8 @@ function unlockSheet({ after } = {}) {
 function lostSheet() {
   const dlg = modal('Make a new seal', [
     h('p', {}, 'Your story, your account and your copyright are safe. Only the seal changes: the old one is retired and nothing sealed with it is trusted from now on.'),
-    h('p', {}, 'People already reading will see a note that your seal changed, and their app will ask if it’s still you. Tell them yourself too, in a news post or on your social pages.'),
+    h('p', {}, ws.key && ws.key.present ? 'The old seal is still on this device, so it vouches for the new one. Readers’ apps take it by themselves.'
+      : 'People already reading will see a note that your seal changed, and their app will ask if it’s still you. Tell them yourself too, in a news post or on your social pages.'),
     h('p', { class: 'muted' }, 'If you may still find your six words or your backup file, look for those first.')],
   [h('button', { type: 'button', class: 'plain', onclick: () => dlg.close() }, 'Not now'),
     h('button', { type: 'button', onclick: async () => { try { await api('POST', 'api/keys/replace', {}); dlg.close(); toast('New seal made. Publish again so readers get it.'); await route(); if (signedIn()) wordsSheet(); } catch (e) { fail(e); } } }, 'Make a new seal')]);

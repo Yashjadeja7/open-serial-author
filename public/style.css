@@ -217,7 +217,7 @@ button.desk .muted { font-weight: 500; }
 .tabs a:hover, .tabs a.on { color: var(--ink); }
 .actions-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .entries { list-style: none; padding: 0; margin: 0; }
-.entry-row { border-bottom: 1px solid var(--line); }
+.entry-row { border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 76px; } /* rows out of view cost nothing */
 .entry-row > a { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; align-items: center; gap: .25rem 1rem; padding: .85rem 0; min-height: 68px; text-decoration: none; color: var(--ink); }
 .entry-row .num { font: 800 1.35rem/1 var(--display); color: var(--muted); text-align: center; }
 .entry-row .entry-text { display: grid; min-width: 0; }

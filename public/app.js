@@ -167,7 +167,9 @@ function fromLocalInput(v) {
 const nowLocal = () => fromLocalInput(toLocalInput(new Date().toISOString()));
 // Today on this device's calendar, as YYYY-MM-DD (the writing journal counts the author's own days).
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const dayAndTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }); // made once: a list of chapters needs it thousands of times
+const dayOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const fmtDate = (iso) => (iso ? dayAndTime.format(new Date(iso)) : '');
 const isFuture = (iso) => iso && Date.parse(iso) > Date.now();
 const fileToBase64 = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(file); });
 const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
@@ -584,7 +586,7 @@ function statusText(e, behind) {
   if (at === 'planned') return h('span', { class: 'chip accent' }, icon('clock'), fmtDate(e.published));
   if (at === 'ready') return h('span', { class: 'chip warn' }, 'Not online yet');
   if (behind) return h('span', { class: 'chip warn', title: 'Readers still have the earlier version' }, 'Changed since');
-  return h('span', { class: 'small muted' }, new Date(e.published).toLocaleDateString(undefined, { dateStyle: 'medium' }));
+  return h('span', { class: 'small muted' }, dayOnly.format(new Date(e.published)));
 }
 function accessText(e) {
   if (e.type === 'notice' || e.access !== 'locked') return null;
@@ -606,20 +608,29 @@ function novelChapters(proj, data, slug) {
   const vols = new Map((proj.novel.volumes || []).map((v) => [v.id, v.title]));
   const story = proj.entries.filter((e) => e.type !== 'notice').sort((a, b) => a.number - b.number);
   const notices = proj.entries.filter((e) => e.type === 'notice').sort((a, b) => Date.parse(b.published || 0) - Date.parse(a.published || 0));
+  const changed = new Set(data.behind || []);
   const row = (e) => h('li', { class: 'entry-row' },
     h('a', { href: `#/novel/${slug}/entry/${e.id}` },
       h('span', { class: 'num', 'aria-hidden': 'true' }, e.type === 'chapter' ? String(e.number) : icon(e.type === 'notice' ? 'bell' : 'feather')),
       h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty'].filter(Boolean).join(' · '))),
-      h('span', { class: 'meta' }, accessText(e), statusText(e, (data.behind || []).includes(e.id)))));
+      h('span', { class: 'meta' }, accessText(e), statusText(e, changed.has(e.id)))));
   const behind = (data.behind || []).filter((id) => proj.entries.some((e) => e.id === id && standing(e) === 'out'));
   const behindLine = behind.length ? h('div', { class: 'notice slim' }, h('span', {}, behind.length === 1 ? 'You changed a chapter readers already have. They still see the earlier version.' : `You changed ${behind.length} chapters readers already have. They still see the earlier versions.`), h('button', { type: 'button', class: 'plain', onclick: (e) => publishFromHere(e.currentTarget) }, 'Send the changes')) : null;
   // Chapters under the name of their volume, when the novel has volumes.
-  const groups = [];
-  for (const e of story) {
-    const name = vols.get(e.volume) || '';
-    if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, list: [] });
-    groups[groups.length - 1].list.push(e);
-  }
+  const listed = (chapters) => {
+    const groups = [];
+    for (const e of chapters) {
+      const name = vols.get(e.volume) || '';
+      if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, list: [] });
+      groups[groups.length - 1].list.push(e);
+    }
+    return groups.map((g) => h('section', {}, g.name ? h('h2', { class: 'volume' }, g.name) : null, h('ul', { class: 'entries' }, g.list.map(row))));
+  };
+  // A long novel shows its newest chapters first: that's where the author is working.
+  const FEW = 100;
+  const chapters = h('div', {}, story.length > FEW
+    ? [listed(story.slice(-FEW).reverse()), h('button', { type: 'button', class: 'plain', onclick: () => { const at = scrollY; fill(chapters, listed([...story].reverse())); scrollTo(0, at); chapters.querySelectorAll('.entry-row a')[FEW].focus({ preventScroll: true }); } }, `Show the ${(story.length - FEW).toLocaleString()} earlier chapters`)]
+    : listed(story));
   return h('div', {},
     behindLine,
     story.length ? h('div', { class: 'actions-row' },
@@ -631,7 +642,7 @@ function novelChapters(proj, data, slug) {
           h('a', { href: `#/novel/${slug}/import`, onclick: () => dlg.close() }, icon('upload'), h('span', {}, h('strong', {}, 'Chapters I’ve already written'), 'From Word, an e-book or a text file'))));
       } }, 'Add something else')) : null,
     story.length
-      ? groups.map((g) => h('section', {}, g.name ? h('h2', { class: 'volume' }, g.name) : null, h('ul', { class: 'entries' }, g.list.map(row))))
+      ? chapters
       : emptyState('feather', 'Every story starts with one line', 'Nobody sees it until you say so.', h('button', { onclick: add('chapter') }, 'Write chapter 1')),
     notices.length ? h('section', {}, h('h2', { class: 'volume' }, 'News for readers'), h('ul', { class: 'entries' }, notices.map(row))) : null,
     (proj.bin || []).length ? h('details', { class: 'bin' }, h('summary', {}, plural(proj.bin.length, 'deleted chapter')), h('ul', { class: 'plain-list' }, [...proj.bin].reverse().map((x) => h('li', {}, h('span', {}, x.entry.title, h('span', { class: 'small muted' }, `, deleted ${whenText(x.at)}`)), h('button', { type: 'button', class: 'link-button', onclick: () => putBack(slug, x.id) }, 'Put it back'))))) : null);

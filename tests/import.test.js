@@ -139,3 +139,22 @@ test('saving an import: drafts in a new or existing novel, volumes, History keep
   await assert.rejects(handle(env, { method: 'POST', parts: ['import', 'read'], body: { name: 'x.exe', data: 'AAAA' }, now: NOW }), (e) => e.status === 400);
   assert.equal(store.load().projects.length, 2, 'refused imports made no novel');
 });
+
+test('Japanese and Chinese: readings above characters come along from web pages, e-books, Word and plain text', () => {
+  const shown = (blocks) => md.render(md.parse(blocks.join('\n\n')));
+  const h = htmlBlocks('<body><p>彼は<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>を<b><ruby>読<rt>よ</rt></ruby>む</b>。</p><p><ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby> <ruby>no reading</ruby> <ruby>HP<rt>life</rt></ruby> {漢字|not one}</p><p><ruby>切<rt>き</p><p>次</p></body>');
+  assert.deepEqual(h.blocks, ['彼は{漢字|かんじ}を**{読|よ}む**。', '{東|とう}{京|きょう} no reading HP (life) \\{漢字|not one}', '{切|き}', '次']);
+  assert.match(shown(h.blocks), /<ruby>漢字<rt>かんじ<\/rt><\/ruby>を<strong><ruby>読<rt>よ<\/rt><\/ruby>む<\/strong>/);
+  assert.match(shown(h.blocks), /\{漢字\|not one\}/, 'braces somebody typed stay braces');
+  const run = (t) => `<w:r><w:t>${t}</w:t></w:r>`;
+  const word = `<w:document><w:body><w:p>${run('彼は')}<w:r><w:ruby><w:rubyPr/><w:rt>${run('かんじ')}</w:rt><w:rubyBase>${run('漢')}${run('字')}</w:rubyBase></w:ruby></w:r>${run('を')}</w:p></w:body></w:document>`;
+  assert.deepEqual(readManuscript('kanji.docx', zip({ 'word/document.xml': word })).blocks, ['彼は{漢字|かんじ}を']);
+  const t = readManuscript('narou.txt', Buffer.from('｜火球《ファイアボール》と漢字《かんじ》、《《強く》》。\n\n他读了《红楼梦》和《三体》。\n'));
+  assert.deepEqual(t.blocks, ['{火球|ファイアボール}と{漢字|かんじ}、*強く*。', '他读了《红楼梦》和《三体》。']);
+  // Hostile files stay quick.
+  const start = Date.now();
+  htmlBlocks(`<body><p>${'<ruby>漢<rt>'.repeat(200000)}`);
+  readManuscript('a.txt', Buffer.from(`${'｜漢'.repeat(200000)}《${'漢《'.repeat(200000)}`));
+  readManuscript('a.docx', zip({ 'word/document.xml': `<w:p><w:r><w:t>x</w:t>${'<w:ruby><w:rubyBase>'.repeat(100000)}</w:r></w:p>` }));
+  assert.ok(Date.now() - start < 4000, `${Date.now() - start} ms`);
+});

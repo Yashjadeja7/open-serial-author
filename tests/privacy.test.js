@@ -61,6 +61,27 @@ test('JPEG: EXIF (with GPS), XMP and comments removed; image data and colour pro
   assert.ok(cleanJpeg(r.bytes).bytes.equals(r.bytes), 'cleaning twice changes nothing');
 });
 
+test('JPEG: what phones put behind the photo goes too: a second picture with its own place, or a film', async () => {
+  const mpf = seg(0xe2, Buffer.from('MPF\0II*\0the second picture is over there'));
+  const one = jpegWithGps();
+  const withMpf = Buffer.concat([one.subarray(0, 2), mpf, one.subarray(2)]);
+  const clean = cleanJpeg(one).bytes;
+  for (const behind of [jpegWithGps(), Buffer.from(`\0\0\0\x18ftypmp42${GPS}`)]) {
+    const r = cleanJpeg(Buffer.concat([withMpf, behind]));
+    assert.ok(!hasSecret(r.bytes));
+    assert.ok(r.bytes.equals(clean), 'only the photo itself is left');
+    assert.ok(r.removed.includes('a second picture or film behind the photo'));
+  }
+  assert.ok(!cleanJpeg(Buffer.concat([one, Buffer.alloc(40)])).removed.some((x) => /second/.test(x)), 'empty space at the end is nothing to speak of');
+  // A progressive photo has several rounds of pixels, with tables and sometimes a comment between them.
+  const scan = (...px) => Buffer.concat([seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.from(px)]);
+  const table = seg(0xc4, Buffer.alloc(20));
+  const rounds = (between) => Buffer.concat([Buffer.from([0xff, 0xd8]), scan(1, 0xff, 0, 0xff, 0xd3, 2), between, table, scan(3, 4), Buffer.from([0xff, 0xd9])]);
+  assert.ok(cleanJpeg(rounds(seg(0xfe, Buffer.from('Asha')))).bytes.equals(rounds(Buffer.alloc(0))));
+  const torn = one.subarray(0, -2); // a download that broke off: what is there stays as it is
+  assert.ok(cleanJpeg(torn).bytes.equals(clean.subarray(0, -2)));
+});
+
 test('PNG: text, EXIF, XMP and time chunks removed; remaining chunks intact', async () => {
   const r = cleanPng(pngWithGps());
   assert.ok(!hasSecret(r.bytes));

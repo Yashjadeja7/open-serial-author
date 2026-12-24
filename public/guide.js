@@ -52,7 +52,7 @@ function helpPage(part) {
   const section = (id, title, ...body) => h('section', { id: `help-${id}` }, h('h2', {}, title), ...body);
   const p = (...t) => h('p', {}, ...t);
   const list = (...items) => h('ul', {}, items.map((t) => h('li', {}, t)));
-  const topics = [['how', 'How it works'], ['where', 'Where your work is'], ['copyright', 'Who owns your story'], ['seal', 'Your seal'], ['who', 'Who to turn to'], ['money', 'Getting paid'], ['words', 'Words used here']];
+  const topics = [['how', 'How it works'], ['where', 'Where your work is'], ['copyright', 'Who owns your story'], ['seal', 'Your seal'], ['who', 'Who to turn to'], ['numbers', 'Who’s reading'], ['money', 'Getting paid'], ['words', 'Words used here']];
   fill($app, h('div', { class: 'narrow help' },
     h('h1', {}, 'Help'),
     h('nav', { class: 'help-nav', 'aria-label': 'On this page' }, topics.map(([id, t]) => h('button', { type: 'button', class: 'chip-button', onclick: () => document.getElementById(`help-${id}`).scrollIntoView({ behavior: 'smooth' }) }, t)), h('a', { class: 'chip-button', href: '#/help/copied' }, 'Someone copied my story')),
@@ -99,6 +99,10 @@ function helpPage(part) {
         ['A court', 'Decides who wrote it, and can order removal and money.', 'It acts only when you bring a case.'],
         ['Open Serial', 'A set of rules for files, like the ones for e-mail. No staff, no office, no list of authors.', 'It never owns, registers or judges anything.'],
       ].filter(Boolean).map(([who, does, not]) => h('div', {}, h('strong', {}, who), h('p', {}, does, not ? h('span', { class: 'muted' }, ` ${not}`) : null))))),
+    section('numbers', 'Who’s reading',
+      online ? p('Once your novel is online, its page here has ', h('strong', {}, 'Numbers'), ': how often each chapter was opened, where readers stop, when they read, and which link brought them.')
+        : p('If your website runs an Open Serial host, your novel’s page here has ', h('strong', {}, 'Numbers'), ': how often each chapter was opened, and where readers stop. A plain website can’t tell the desk; look in its own statistics.'),
+      p('They count openings, not people. Nobody is followed, and you never see who read what. Very small numbers are held back, so they can’t give a single reader away.')),
     section('money', 'Getting paid',
       online ? p('Novels at your address here are free to read for now. You can add links to places where readers support you, on the You page.') : null,
       p('With a website of your own you can sell early chapters, memberships and tips through a payment host. That takes some setting up: ', h('a', { href: 'https://github.com/Yashjadeja7/open-serial/blob/main/docs/earning.md', target: '_blank', rel: 'noopener' }, 'how earning works', icon('external')), '.')),

@@ -72,7 +72,7 @@ function novelSchedule(proj, data, slug) {
       await flush();
       const says = `${e.title || shortLabel(Plan.label(e))} comes out ${dayName(planDay(at))}, ${clock(at)}.`;
       // The account brings it out by itself, so it has to know the day.
-      if (signedIn() && ws.online.online) { const r = await goOnline(); toast(r.ok ? says : 'Something needs fixing first.', r.ok ? undefined : { label: 'Show me', run: () => { location.hash = '#/publish'; } }); } else toast(says);
+      if (signedIn() && ws.online.online) { const r = await goOnline(); toast(r.ok ? says : 'Something needs fixing first.', r.ok ? undefined : { label: 'Show me', go: '#/publish' }); } else toast(says);
       picked = planDay(at);
       ym = picked.slice(0, 7);
       draw();

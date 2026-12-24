@@ -2,7 +2,7 @@
 // A novel's Glossary tab (core §10): characters, places, things, groups and terms readers can look up.
 // Each term is published only once the chapter it first appears in is out, so nothing is spoiled.
 // Terms are edited on the page's copy of the novel and saved with it; new ones get their id from the desk.
-/* global h, fill, api, toast, fail, markDirty, flush, picture, fitPicture, emptyState, plural, entryLabel, isFuture, field, text, select, commaList */
+/* global h, fill, api, toast, fail, markDirty, flush, picture, fitPicture, emptyState, plural, entryLabel, entryName, isFuture, field, text, select, commaList */
 
 const TERM_KINDS = [['character', 'Character'], ['place', 'Place'], ['thing', 'Thing'], ['group', 'Group'], ['term', 'Word or idea']];
 const kindName = (k) => (TERM_KINDS.find((x) => x[0] === k) || TERM_KINDS[4])[1];
@@ -80,7 +80,7 @@ function novelGlossary(proj, data, slug) {
     const box = h('div', { class: 'gloss-editor' });
     const changed = () => { const row = root.querySelector(`[data-term="${t.id}"] .gloss-standing`); if (row) { const s = standing(t); row.className = `chip ${s.tone} gloss-standing`; row.textContent = s.text; } };
     const redraw = () => { fill(box, ...parts()); changed(); };
-    const firstChoices = [['', 'From the start (nothing to hide)'], ...story.map((e) => [e.id, `${entryLabel(e)}: ${e.title || 'untitled'}${isOut(e) ? '' : e.published ? ' (planned)' : ' (draft)'}`])];
+    const firstChoices = [['', 'From the start (nothing to hide)'], ...story.map((e) => [e.id, `${entryName(e)}${isOut(e) ? '' : e.published ? ' (planned)' : ' (draft)'}`])];
     const upload = h('input', { type: 'file', accept: 'image/*', class: 'sr-only', onchange: async (ev) => {
       const f = ev.target.files[0];
       if (!f) return;

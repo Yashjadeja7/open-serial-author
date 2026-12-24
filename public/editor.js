@@ -4,7 +4,7 @@
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
 /* global standing, known, request, loadWs, drawChrome, ws,  publishFromHere, signedIn, account, putBack, plural:writable, pictureDrop, fitPicture, takeChanges:writable, md, icon, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
-   markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, isFuture, fmtDate, toLocalInput,
+   markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, entryName, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -80,9 +80,13 @@ async function viewEntry(slug, id) {
     drawMirror(); refresh();
   }
 
-  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { heading.textContent = e.title || ''; page.querySelector('.preview-title').textContent = e.title || ''; } });
+  const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { drawHeading(); page.querySelector('.preview-title').textContent = e.title || ''; } });
   titleBox.setAttribute('aria-label', isNotice ? 'Headline' : 'Chapter title');
-  const heading = h('span', {}, e.title);
+  const heading = h('h1', { class: 'sr-only' });
+  const kindLine = h('p', { class: 'entry-kind' });
+  // The small line above the title, unless the title says the same (“Chapter 3”).
+  const drawHeading = () => { heading.textContent = entryName(e); kindLine.textContent = isNotice ? 'News for readers' : entryLabel(e); kindLine.hidden = !isNotice && e.title === entryLabel(e); };
+  drawHeading();
 
   // The writing box. What you see is a copy of the text behind it: bold looks bold there and its marks fade back,
   // the box grows with it, and it shows where things are (search matches, the caret for typewriter scrolling).
@@ -515,7 +519,7 @@ async function viewEntry(slug, id) {
     e.published = at; picking = null;
     drawRelease();
     if (signedIn() && ws.online.online) return send(button); // the account brings it out by itself, so it has to know
-    if (await save()) toast(account().available ? 'Planned. Put your novel online once, and it comes out by itself.' : `Planned for ${fmtDate(at)}. Publish and upload your files after that.`, { label: 'Publish', run: () => { location.hash = '#/publish'; } });
+    if (await save()) toast(account().available ? 'Planned. Put your novel online once, and it comes out by itself.' : `Planned for ${fmtDate(at)}. Publish and upload your files after that.`, { label: 'Publish', go: '#/publish' });
   };
   const backToDraft = async () => {
     const out = standing(e) === 'out';
@@ -592,7 +596,8 @@ async function viewEntry(slug, id) {
   };
 
   const vols = proj.novel.volumes || [];
-  const sells = Boolean((proj.novel.offers || []).length || proj.host || proj.entries.some((x) => x.access === 'locked'));
+  const pays = proj.novel.connect || {}; // where readers pay, filled in on the Earnings page
+  const sells = Boolean((proj.novel.offers || []).length || proj.host || pays.page || proj.entries.some((x) => x.access === 'locked'));
   const settings = h('div', {},
     h('div', { class: 'panel release' }, releaseBox),
     isNotice || !sells ? null : h('div', { class: 'panel' }, h('h2', {}, 'Who can read it?'), accessBox),
@@ -648,7 +653,7 @@ async function viewEntry(slug, id) {
   fill(page,
     h('section', { class: 'write-area', 'aria-label': 'Write' },
       h('div', { class: 'sheet' },
-        h('p', { class: 'entry-kind' }, isNotice ? 'News for readers' : entryLabel(e)),
+        kindLine,
         titleBox,
         h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
           h('div', { class: 'story-box' }, mirror, area)),
@@ -661,7 +666,7 @@ async function viewEntry(slug, id) {
   fill($app,
     h('header', { class: 'editor-top' },
       h('a', { class: 'back', href: `#/novel/${slug}`, 'aria-label': `Back to ${proj.novel.title}` }, icon('back'), h('span', {}, proj.novel.title)),
-      h('h1', { class: 'sr-only' }, entryLabel(e), ': ', heading),
+      heading,
       saveStatus(),
       previewButton,
       stateButton),
@@ -694,7 +699,7 @@ async function viewEntry(slug, id) {
     Object.assign(proj, fresh.project, { entries: fresh.project.entries.map((x) => (x.id === id ? e : x)) });
     savedProj = JSON.stringify(proj);
     data.behind = fresh.behind;
-    if (titleBox.value !== e.title) { titleBox.value = e.title; heading.textContent = e.title; }
+    if (titleBox.value !== e.title) { titleBox.value = e.title; drawHeading(); }
     incoming(known.get(`api/novels/${slug}/texts/${id}`) ?? area.value, other.text);
     await loadWs(); drawChrome(); drawRelease(); drawAccess();
     return true;

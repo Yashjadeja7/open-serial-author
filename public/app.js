@@ -71,14 +71,24 @@ function forgetPictures() { for (const p of blobUrls.values()) p.then((u) => u &
 
 let toastTimer;
 // action: { label, run } for one button in it, such as Undo.
+// action: { label, run } or { label, go: '#/a-page' }. One that leads to a page is gone once you're there.
+function hideToast(now) {
+  const t = document.getElementById('toast');
+  clearTimeout(toastTimer);
+  t.classList.remove('show', 'has-action');
+  toastGoes = null;
+  toastTimer = setTimeout(() => fill(t), now ? 0 : 300); // faded out: nothing left to land on with the Tab key
+}
+let toastGoes = null;
 function toast(msg, action) {
   const t = document.getElementById('toast');
-  const hide = () => t.classList.remove('show', 'has-action');
-  fill(t, h('span', {}, msg), action ? h('button', { type: 'button', onclick: () => { hide(); Promise.resolve(action.run()).catch(fail); } }, action.label) : null);
+  const run = action && (action.run || (() => { location.hash = action.go; }));
+  fill(t, h('span', {}, msg), action ? h('button', { type: 'button', onclick: () => { hideToast(); Promise.resolve(run()).catch(fail); } }, action.label) : null);
+  toastGoes = (action && action.go) || null;
   t.classList.add('show');
   t.classList.toggle('has-action', Boolean(action));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hide, action ? 10000 : Math.max(3500, msg.length * 60));
+  toastTimer = setTimeout(() => hideToast(), action ? 10000 : Math.max(3500, msg.length * 60));
 }
 const fail = (e) => { console.error(e); toast(e.message || String(e)); };
 
@@ -403,6 +413,7 @@ async function route() {
   dirty = false;
   for (const off of pageListeners) off();
   pageListeners = [];
+  if (toastGoes && location.hash === toastGoes) hideToast(true);
   document.body.classList.remove('focus-mode', 'writing');
   forgetPictures();
   takeChanges = null;
@@ -581,6 +592,8 @@ function accessText(e) {
   return h('span', { class: 'chip warn' }, icon('lock'), 'Early access');
 }
 const entryLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? `${e.label || 'Side story'}` : `Chapter ${e.number}`);
+// "Chapter 3: Low Tide", but just "Chapter 3" for one that has no other title.
+const entryName = (e) => (!e.title || e.title === entryLabel(e) ? entryLabel(e) : `${entryLabel(e)}: ${e.title}`);
 
 function novelChapters(proj, data, slug) {
   const add = (type) => async () => {
@@ -596,7 +609,7 @@ function novelChapters(proj, data, slug) {
   const row = (e) => h('li', { class: 'entry-row' },
     h('a', { href: `#/novel/${slug}/entry/${e.id}` },
       h('span', { class: 'num', 'aria-hidden': 'true' }, e.type === 'chapter' ? String(e.number) : icon(e.type === 'notice' ? 'bell' : 'feather')),
-      h('span', { class: 'entry-text' }, h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty'].filter(Boolean).join(' · '))),
+      h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty'].filter(Boolean).join(' · '))),
       h('span', { class: 'meta' }, accessText(e), statusText(e, (data.behind || []).includes(e.id)))));
   const behind = (data.behind || []).filter((id) => proj.entries.some((e) => e.id === id && standing(e) === 'out'));
   const behindLine = behind.length ? h('div', { class: 'notice slim' }, h('span', {}, behind.length === 1 ? 'You changed a chapter readers already have. They still see the earlier version.' : `You changed ${behind.length} chapters readers already have. They still see the earlier versions.`), h('button', { type: 'button', class: 'plain', onclick: (e) => publishFromHere(e.currentTarget) }, 'Send the changes')) : null;
@@ -759,9 +772,9 @@ function novelMoney(proj, slug) {
     fill(overview, locked.length ? h('ul', { class: 'entries' }, locked.map((e) => {
       const { ways, buyable } = waysFor(proj, e);
       return h('li', { class: 'entry-row' }, h('a', { href: `#/novel/${slug}/entry/${e.id}` }, h('span', { class: 'num', 'aria-hidden': 'true' }, e.number ? String(e.number) : icon('feather')),
-        h('span', { class: 'entry-text' }, h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title),
+        h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title),
           buyable ? h('span', { class: 'small muted' }, waysText(ways).join(' · ')) : h('span', { class: 'small bad-text' }, 'Nobody can buy this yet. Give it a price, or add an offer below.'))));
-    })) : h('p', { class: 'muted' }, 'No early-access chapters. To sell one, open the chapter and choose “Only paying readers for now”.'));
+    })) : h('p', { class: 'muted' }, `No early-access chapters. To sell one, open the chapter, press ${(nv.offers || []).length || proj.host || nv.connect.page ? 'the button at the top right' : '“Publish”, then “More options” and “Sell it early”'}, and choose “Only paying readers for now”.`));
   };
   drawOverview();
   const offerGuard = (o) => ({
@@ -782,7 +795,7 @@ function novelMoney(proj, slug) {
       if (s === 'entries') {
         delete o.volume; o.entries = o.entries || [];
         fill(scopeBox, proj.entries.filter((e) => e.type !== 'notice').sort((a, b) => a.number - b.number).map((e) => h('label', { class: 'check' },
-          h('input', { type: 'checkbox', checked: o.entries.includes(e.id), onchange: (ev) => { o.entries = ev.target.checked ? [...o.entries, e.id] : o.entries.filter((x) => x !== e.id); markDirty(); drawOverview(); } }), `${entryLabel(e)}: ${e.title}`)));
+          h('input', { type: 'checkbox', checked: o.entries.includes(e.id), onchange: (ev) => { o.entries = ev.target.checked ? [...o.entries, e.id] : o.entries.filter((x) => x !== e.id); markDirty(); drawOverview(); } }), entryName(e))));
       }
       if (user) markDirty();
       drawOverview();

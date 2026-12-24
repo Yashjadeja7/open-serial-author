@@ -35,7 +35,7 @@ None of these should ever be on an author's screen:
 
 - Ed25519 is in Node's standard library. The seal tool's format is tiny, and Ed25519 signatures are deterministic, so we could prove our output is identical to the reference tool's.
 - The hard part is people, not crypto. The key must live outside anything that might be uploaded, and the author must back it up. We made the key at the first opportunity (permanence on by default), store it in the user's home folder named after its public part, and keep a red "back it up" banner until the author confirms.
-- On screen we never say key, signature or hash. It is "your seal": it proves a story is really from you.
+- On screen we never say key, signature or hash. It is "your seal". We first wrote that it "proves a story is really from you". It doesn't: it shows that new chapters come from the same person as the earlier ones, and that nobody changed them on the way. Say that, and no more.
 - Re-signing unchanged bytes would change the `signed` date and the file. We remember the last signature and reuse it when nothing changed, so publishing twice gives identical files.
 
 ## Permanent copies (bundles) and peer-to-peer
@@ -142,12 +142,38 @@ The web version is a folder of plain files, and we wanted one build that works o
 - **The dashboard reads the host's own author API**, through the desk's engine in both versions: Node's `fetch` on a computer (so the key stays in the server process, next to the seal), the page's `fetch` in the web version (so its Content Security Policy now allows https addresses and local test hosts, and the host's API answers CORS). Money is summed per currency and never added across currencies; the main one is the currency with the most sales. Days are the author's own: the page sends its day and time-zone offset.
 - **Moves are checked before anything is sent**: a comment id must look like `c_…`, a reader `rd_…`, a link `ln_…`, so nothing typed or tampered with can reach another admin address (refunds are left to the host on purpose).
 
+## Hand-holding: what a first-time author needed that we hadn't built
+
+People who had never seen the desk opened it and asked "what do I do?". The checklist was there; it wasn't enough.
+
+- **One next step, with the button that does it.** The home screen shows the whole path, but only one step is open, and its button goes straight to the place. What's done is worked out from the desk, never ticked by hand.
+- **Ask for the author's own picture first.** We had a cover maker whose result you downloaded and then brought back in. Now: choose, drop or paste a picture, move it into place, done. The drawn cover is what you get if you do nothing.
+- **"Publish" has to publish.** Making files to upload is not what anyone means by the word. With an account the button puts the novel online at an address, and later chapters come out by themselves. The files are still there for people with a website of their own.
+- **Say where the work is, always:** "in this browser", "in your account", "in this folder". Not on a help page: next to the thing that was just saved.
+- **Rights in one question.** "May others use your story?" with *Yes, ask me first* already chosen. The licence names come after, for those who want them.
+- **"What if someone copies it?" is a page, not a paragraph:** who to write to, in which order, with the letter filled in except for what only the author may say. The desk never signs, and never fills in a legal name.
+- **Words for screen readers can be silly too.** "Chapter 1: Chapter 1" was only ever heard, so nobody saw it.
+
+## An account: the desk on every device
+
+- **The browser's store stays the truth while writing.** Everything saves locally first and is sent a few seconds later. Offline is not a special case: it is the same thing, taking longer.
+- **Merge chapters, don't pick a winner.** Two devices that changed the same chapter get a three-way merge against the last version both had. Edits to different paragraphs both land in place. Where they touch, this device's text stays on the page and the other goes to the chapter's History, so nothing is lost.
+- **Two tabs are two devices.** They share a store, and each used to write its own copy of a chapter over the other's. A revision number with a short log of what changed, a catch-up before every request and one lock (Web Locks) fixed it. We test it with 48 edits at once in two tabs: none lost, none doubled.
+- **The seal goes along locked.** Six words, made by the desk and never sent, lock the key before it leaves the device. The service can't open it, and says so honestly: lose the words and every device, and only a new seal is left.
+- **Signing out must leave nothing.** Not the drafts, and not the names of the novels in a log either.
+- **Chapters planned for later are sealed now.** The service holds finished, signed versions of the novel file with the moment each one starts, so it can bring out a chapter at 6 pm without ever holding the seal.
+
+## Numbers
+
+- Count **openings, not people**, and say so next to the number. The service drops the reader's address at once, holds back anything under ten and rounds the rest.
+- **Answer the author's question, not the database's:** "Where do they stop?" is a chart of chapters with the biggest drop named; "Which link worked?" is a list of the author's own links.
+- Leave out the youngest days: a chapter that came out this morning looks like a failure otherwise.
+
 ## What isn't built yet
 
 - A real payment service: the reference host takes test payments only.
-- Glossary, audio narration and voice notes, moods and music, and translations in the editor (the build passes translation links through if present in the project file).
-- Several pen names in one place: today each pen name needs its own workspace.
-- Changing to a new seal while keeping readers' trust (the standard's key-change steps).
-- Moving to a new web address, and taking a novel down.
+- Audio narration, voice notes, moods and music, and writing translations (links to translations are there).
+- Several pen names in one desk: each needs its own account or workspace.
+- The spare seal that lets readers' apps accept a new one without asking (permanence §4.3).
+- Moving a novel to a new web address with its readers (core §13.2).
 - Drafts for beta readers.
-- Uploading for you: the app makes the folder, the author uploads it.

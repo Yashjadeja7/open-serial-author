@@ -60,7 +60,7 @@ async function publishFromHere(button) {
     toast('Publishing…');
     const r = await goOnline();
     if (!r.ok) { toast('Something needs fixing first.'); location.hash = '#/publish'; return false; }
-    if ((r.held || []).length) toast(`Online, except “${r.held[0].title}”: it still has something to fix.`, { label: 'Show me', run: () => { location.hash = '#/publish'; } });
+    if ((r.held || []).length) toast(`Online, except “${r.held[0].title}”: it still has something to fix.`, { label: 'Show me', go: '#/publish' });
     else toast(r.planned.length ? `Done. The next one comes out ${fmtDate(r.planned[0])}, by itself.` : 'Online. Readers can see it now.');
     route();
     return true;
@@ -168,7 +168,7 @@ function onlinePart(out) {
 
 // ---------- files for the author's own website ----------
 
-function ownWebsitePart(out, drawShelf) {
+function ownWebsitePart(out, drawShelf, afterwards = () => {}) {
   const download = async (which = 'export', name = 'my-published-files.zip') => {
     if (!window.osaLocal) return h('a', { href: `api/${which}.zip`, download: name }).click();
     const r = await window.osaLocal.request('GET', `api/${which}.zip`);
@@ -235,7 +235,7 @@ function ownWebsitePart(out, drawShelf) {
       lastResult = r;
       drawShelf(r);
       fill(out, kind === 'export' && r.written ? ready(r) : null, findings(r));
-      if (kind === 'export') { await loadWs(); out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      if (kind === 'export') { await loadWs(); afterwards(); out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     } catch (e) { if (mine === turn) fill(out, h('div', { class: 'notice bad' }, e.message)); }
   };
   return { run, button: (label) => h('button', { class: 'big', onclick: () => run('export') }, label) };
@@ -262,11 +262,13 @@ function viewPublish() {
   const a = account();
   const example = ws.key.example;
   if (!a.available || example) {
-    const files = ownWebsitePart(filesOut, drawShelf);
+    const found = h('div', {});
+    const files = ownWebsitePart(filesOut, drawShelf, () => fill(found, foundPanel())); // there from the first publish on
+    fill(found, foundPanel());
     fill($app, h('div', { class: 'narrow' }, h('h1', {}, 'Publish'), shelf, pick,
       example ? h('div', { class: 'notice' }, 'This is an example desk, so nothing here goes online. You can still look at the files.') : null,
       h('div', { class: 'publish-go' }, files.button(a.available ? 'Make the files' : 'Publish'), h('p', { class: 'muted' }, isWeb() ? 'You get one ZIP file to upload to your website.' : 'You get a folder to upload to your website.')),
-      filesOut, foundPanel()));
+      filesOut, found));
     return files.run('check');
   }
   const files = ownWebsitePart(filesOut, () => {});

@@ -50,7 +50,9 @@ function diffView(d) {
 }
 
 // Open History for one chapter. current() gives the editor's text now; restore(version) puts a version back.
-async function openHistory({ slug, id, title, current, restore }) {
+// readable(text): how to show it, for a comic (its pictures by name, with their words).
+async function openHistory({ slug, id, title, current, restore, readable = null }) {
+  const show = readable || ((x) => x);
   let versions;
   try {
     versions = (await api('GET', `api/novels/${slug}/versions/${id}`)).versions;
@@ -73,7 +75,7 @@ async function openHistory({ slug, id, title, current, restore }) {
     h('button', { type: 'button', class: 'version', 'aria-current': chosen && chosen.id === v.id ? 'true' : null, onclick: () => choose(v) },
       h('strong', {}, whenText(v.at)),
       h('span', { class: 'small muted' }, REASON_TEXT[v.reason] || 'Saved'),
-      h('span', { class: 'small muted' }, plural(v.words, 'word'), v.published ? h('span', { class: 'chip ok' }, 'Published') : null)))));
+      h('span', { class: 'small muted' }, readable ? null : plural(v.words, 'word'), v.published ? h('span', { class: 'chip ok' }, 'Published') : null)))));
 
   async function choose(v) {
     chosen = v;
@@ -93,19 +95,19 @@ async function openHistory({ slug, id, title, current, restore }) {
   function drawDetail() {
     const v = chosen;
     const text = texts.get(v.id);
-    const d = Editing.diffText(text, current());
+    const d = Editing.diffText(show(text), show(current()));
     const change = v.words - nowWords;
     const tab = (key, label) => h('button', { type: 'button', 'aria-pressed': String(mode === key), onclick: () => { mode = key; drawDetail(); } }, label);
     fill(detail,
       h('button', { type: 'button', class: 'link-button back-to-list', onclick: () => { box.classList.remove('showing'); list.querySelector('[aria-current]')?.focus(); } }, icon('back'), 'All versions'),
       h('div', { class: 'history-head' },
         h('h3', {}, whenText(v.at), v.published ? h('span', { class: 'chip ok' }, 'Published') : null),
-        h('p', { class: 'small muted' }, `${REASON_TEXT[v.reason] || 'Saved'} · ${plural(v.words, 'word')}`,
-          change ? ` (${plural(Math.abs(change), 'word')} ${change > 0 ? 'more' : 'fewer'} than now)` : ' (as many as now)')),
-      h('div', { class: 'segmented', role: 'group', 'aria-label': 'Show' }, tab('changes', 'Changes since then'), tab('text', 'The text then')),
+        h('p', { class: 'small muted' }, REASON_TEXT[v.reason] || 'Saved', readable ? null : ` · ${plural(v.words, 'word')}`,
+          readable ? null : change ? ` (${plural(Math.abs(change), 'word')} ${change > 0 ? 'more' : 'fewer'} than now)` : ' (as many as now)')),
+      h('div', { class: 'segmented', role: 'group', 'aria-label': 'Show' }, tab('changes', 'Changes since then'), tab('text', readable ? 'How it was' : 'The text then')),
       mode === 'changes'
-        ? [h('p', { class: 'small diff-key' }, h('ins', {}, 'Added since'), ' ', h('del', {}, 'Removed since'), d.added || d.removed ? ` · ${plural(d.added, 'word')} added, ${plural(d.removed, 'word')} removed` : ''), diffView(d)]
-        : h('div', { class: 'version-text' }, text));
+        ? [h('p', { class: 'small diff-key' }, h('ins', {}, 'Added since'), ' ', h('del', {}, 'Removed since'), !readable && (d.added || d.removed) ? ` · ${plural(d.added, 'word')} added, ${plural(d.removed, 'word')} removed` : ''), diffView(d)]
+        : h('div', { class: 'version-text' }, show(text)));
   }
 
   drawList();

@@ -3,7 +3,7 @@
 // Also: keyboard shortcuts, find and replace, focus mode (with typewriter scrolling), words this
 // session, a word target, and Tidy punctuation. Uses the helpers in app.js and the shared editing code in
 // lib/editing.js. (Find and replace across the whole novel is in find.js.)
-/* global standing, known, request, loadWs, drawChrome, ws,  publishFromHere, signedIn, account, putBack, plural:writable, pictureDrop, fitPicture, takeChanges:writable, md, icon, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
+/* global Strip, comicBoard, standing, known, request, loadWs, drawChrome, ws,  publishFromHere, signedIn, account, putBack, plural:writable, pictureDrop, fitPicture, takeChanges:writable, md, icon, Editing, openHistory, whenText, localDay, h, fill, api, field, text, select, checkbox, radio, warningsPicker, priceEditor, waysFor, waysText, feeInfo, bundleButton,
    markDirty, flush, toast, fail, setSrc, saveStatus, onPage, modal, entryLabel, entryName, isFuture, fmtDate, toLocalInput,
    fromLocalInput, nowLocal, offsetText, fileToBase64, saveTimer:writable, dirty:writable, saver:writable, $app */
 
@@ -35,6 +35,7 @@ async function viewEntry(slug, id) {
   const e = proj.entries.find((x) => x.id === id);
   if (!e) throw new Error('That chapter doesn’t exist any more.');
   const isNotice = e.type === 'notice';
+  const comic = proj.novel.layout === 'strip' && !isNotice; // pictures to put in order instead of a page to type on (comic.js)
   e.notes = e.notes || [];
   e.pending = e.pending || {};
   const wasReleased = () => Boolean(e.released); // readers already have a version of it
@@ -78,6 +79,13 @@ async function viewEntry(slug, id) {
     area.value = text;
     if (document.activeElement === area) area.setSelectionRange(caret, caret);
     drawMirror(); refresh();
+  }
+  // A new text for the whole chapter, from the comic's board or from History.
+  function rewrite(text, { typed = false } = {}) {
+    if (!typed) untyped(area.value, text);
+    area.value = text;
+    textDirty = true;
+    markDirty(); drawMirror(); refresh();
   }
 
   const titleBox = text(e, 'title', { max: 300, dropEmpty: false, class: 'title-input', placeholder: isNotice ? 'Headline' : 'Chapter title', onchange: () => { drawHeading(); page.querySelector('.preview-title').textContent = e.title || ''; } });
@@ -171,24 +179,34 @@ async function viewEntry(slug, id) {
     sessionWords.textContent = `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toLocaleString()} this session`;
     sessionWords.classList.toggle('up', delta > 0);
     readTime.textContent = `${plural(words, 'word')} · about ${Math.max(1, Math.round(words / 230))} min read`;
+    if (board) readTime.textContent = plural(board.count, 'picture');
     drawTarget();
   };
 
-  const refresh = () => {
-    const src = area.value;
+  let previewed = null;
+  const drawPreview = (src) => {
+    // A comic's pictures stay as they are while only their words change.
+    const now = comic ? src.replace(/^!\[.*\]\(/gm, '(') : src;
+    if (comic && (now === previewed || !page || !page.classList.contains('show-preview'))) return;
+    previewed = now;
     preview.innerHTML = md.render(md.parse(src)); // escapes everything; pictures only through <img>
     for (const img of preview.querySelectorAll('img')) {
       const s = img.getAttribute('src');
       if (md.isRelativeLink(s) && /^images\//.test(s)) setSrc(img, `api/novels/${slug}/files/${s}`);
       else img.removeAttribute('src');
     }
+  };
+  const refresh = () => {
+    const src = area.value;
+    drawPreview(src);
+    if (board) board.load(src);
     const shown = page && page.querySelector('.preview-title');
     if (shown) shown.textContent = e.title || '';
-    if (!src.trim()) preview.append(h('p', { class: 'placeholder' }, 'Your words will appear here, as readers will see them.'));
+    if (!src.trim() && !comic) preview.append(h('p', { class: 'placeholder' }, 'Your words will appear here, as readers will see them.'));
     words = md.stats(src).words;
     drawStats();
     const lint = md.lint(src);
-    const loose = Editing.looseLines(src);
+    const loose = comic ? 0 : Editing.looseLines(src);
     fill(problems, loose > 1 ? h('div', { class: 'notice slim' }, h('span', {}, 'Some lines here will run together for readers. The preview shows how.'), h('button', { type: 'button', class: 'plain', onclick: () => { const to = Editing.spreadLines(area.value); typeInto(area, 0, area.value.length, to); toast(`Every line is its own paragraph now. ${keyName('Z')} puts it back.`); } }, 'Make each line a paragraph')) : null, lint.length
       ? h('div', {}, h('h3', {}, 'Worth a look'), h('ul', { class: 'problems' }, lint.map((p) => h('li', { class: p.level }, p.line ? h('span', { class: 'where' }, `Line ${p.line}: `) : null, p.message))))
       : null);
@@ -295,8 +313,9 @@ async function viewEntry(slug, id) {
 
   // ---- History: keep the saved text as a version before a big change; restore an earlier one ----
   const keepVersion = async (reason) => { try { await flush(); await api('POST', `api/novels/${slug}/versions/${id}`, { reason }); } catch {} };
-  const showHistory = () => openHistory({ slug, id, title: e.title, current: () => area.value, restore: async (v) => {
+  const showHistory = () => openHistory({ slug, id, title: e.title, readable: comic ? Strip.readable : null, current: () => area.value, restore: async (v) => {
     await keepVersion('restore');
+    if (comic) { rewrite(v.text); return toast(`Restored the version from ${whenText(v.at)}. The one from before is in History too.`); }
     untyped(area.value, v.text);
     typeInto(area, 0, area.value.length, v.text);
     area.setSelectionRange(0, 0);
@@ -469,6 +488,8 @@ async function viewEntry(slug, id) {
       typewriterButton,
       focusButton));
 
+  const board = comic ? comicBoard({ slug, id, text: () => area.value, write: rewrite, tools: [h('button', { type: 'button', class: 'icon-button', 'aria-label': 'History', title: 'History: earlier versions of this chapter', onclick: showHistory }, icon('history'))] }) : null;
+
   // Keyboard shortcuts while this page is open.
   area.addEventListener('keydown', (ev) => {
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
@@ -479,6 +500,7 @@ async function viewEntry(slug, id) {
     if (document.querySelector('dialog[open]')) return;
     if (ev.key === 'Escape' && !findBar.hidden) { ev.preventDefault(); closeFind(); return; }
     if (ev.key === 'Escape' && document.body.classList.contains('focus-mode')) { ev.preventDefault(); setFocus(false); return; }
+    if (comic) return;
     const mod = ev.ctrlKey || ev.metaKey;
     // Ctrl+F: find. Ctrl+H (⌘⌥F on a Mac): find and replace. Ctrl+G / Shift+Ctrl+G: next / previous.
     if (mod && !ev.altKey && !ev.shiftKey && ev.code === 'KeyF') { ev.preventDefault(); openFind(); }
@@ -506,7 +528,7 @@ async function viewEntry(slug, id) {
   // Sends everything from the author's desk to their address, or shows the Publish page when that needs a decision first.
   const send = async (button) => { if (await save()) await publishFromHere(button); };
   const publishNow = async (button) => {
-    if (!area.value.trim()) { showSettings(false); area.focus(); return toast(`This ${thing} is still empty. Write something first.`); }
+    if (!area.value.trim()) { showSettings(false); area.focus(); return toast(comic ? 'This chapter is still empty. Add its pictures first.' : `This ${thing} is still empty. Write something first.`); }
     const first = before();
     if (first && !confirm(`Chapter ${first.number} isn’t out yet${first.published ? ` (it’s planned for ${fmtDate(first.published)})` : ''}. Readers would get chapter ${e.number} without it. Publish anyway?`)) return;
     e.published = nowLocal(); picking = null;
@@ -633,11 +655,12 @@ async function viewEntry(slug, id) {
 
   // Only the page and the words, until something else is asked for: the preview beside the text (in its
   // place on a phone), and the settings in a drawer.
-  const page = h('div', { class: 'editor-page' });
+  const page = h('div', { class: `editor-page${comic ? ' comic' : ''}` });
   const previewButton = h('button', { type: 'button', class: 'plain preview-toggle', title: 'See it as readers will', 'aria-pressed': 'false', onclick: () => showPreview(!page.classList.contains('show-preview')) }, icon('eye'), h('span', {}, 'Preview'));
   function showPreview(on) {
     page.classList.toggle('show-preview', on);
     previewButton.setAttribute('aria-pressed', String(on));
+    if (comic) drawPreview(area.value);
     if (innerWidth >= 1024) setPref('preview', on);
   }
   function showSettings(on) {
@@ -655,7 +678,7 @@ async function viewEntry(slug, id) {
       h('div', { class: 'sheet' },
         kindLine,
         titleBox,
-        h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
+        board ? board.el : h('div', { class: 'paper' }, h('div', { class: 'paper-head' }, toolbar, findBar),
           h('div', { class: 'story-box' }, mirror, area)),
         picBox, problems)),
     h('section', { class: 'preview-area', 'aria-label': 'Preview' }, h('h2', { class: 'preview-title' }), preview, h('p', { class: 'small muted' }, readTime)),
@@ -672,7 +695,7 @@ async function viewEntry(slug, id) {
       stateButton),
     page,
     leaveFocus,
-    h('div', { class: 'editor-bar' },
+    comic ? null : h('div', { class: 'editor-bar' },
       h('span', { class: 'bar-words small muted' }, wordsNow, h('span', { class: 'session-part' }, ' · ', sessionWords), todayWords), h('span', { class: 'grow' }), targetBox));
   if (innerWidth >= 1024 && pref('preview', false)) showPreview(true);
   drawRelease();
@@ -681,8 +704,8 @@ async function viewEntry(slug, id) {
   refresh();
   api('GET', `api/journal/${localDay()}`).then(drawToday, () => {});
   // Straight into the story. A name for the chapter can wait; Enter in it goes to the story too.
-  titleBox.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); area.focus(); } });
-  if (!t.text) area.focus({ preventScroll: true });
+  titleBox.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (!comic) area.focus(); } });
+  if (!t.text && !comic) area.focus({ preventScroll: true });
   takeChanges = async (keys) => {
     if (!keys.some((k) => k === `project/${slug}` || k === `text/${slug}/${id}`)) { await loadWs(); drawChrome(); return true; }
     if (dirty) await flush(); // the desk puts both together
@@ -707,7 +730,7 @@ async function viewEntry(slug, id) {
   // Arriving from the novel's find page: show that match.
   let jump = null;
   try { jump = JSON.parse(sessionStorage.getItem('osa.jump')); sessionStorage.removeItem('osa.jump'); } catch {}
-  if (jump && jump.id === id && jump.query) {
+  if (jump && jump.id === id && jump.query && !comic) {
     findInput.value = jump.query;
     replaceInput.value = jump.replacement || '';
     findOpts.matchCase = Boolean(jump.matchCase);

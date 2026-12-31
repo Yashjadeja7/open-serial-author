@@ -10,24 +10,26 @@ function emptyState(art, title, text, action) {
 }
 
 // From a title to an open first chapter, in one go.
-async function startNovel(box) {
+async function startNovel(box, layout) {
   const title = box.value.trim();
   if (!title) { box.focus(); return toast('Type a title first. Any title will do for now.'); }
   try {
-    const p = await api('POST', 'api/novels', { title });
+    const p = await api('POST', 'api/novels', { title, layout });
     const e = await api('POST', `api/novels/${p.slug}/entries`, { type: 'chapter' });
     location.hash = `#/novel/${p.slug}/entry/${e.id}`;
   } catch (err) { fail(err); }
 }
 function titleForm() {
   const box = h('input', { type: 'text', maxlength: 300, autocomplete: 'off', 'aria-label': 'Title of your new novel', placeholder: 'What’s it called?' });
-  const form = h('form', { class: 'title-form', onsubmit: (e) => { e.preventDefault(); startNovel(box); } }, box, h('button', { type: 'submit' }, 'Create'));
-  return { box, form };
+  let layout; // 'strip': a comic to scroll through (comic.js)
+  const kinds = h('div', { class: 'segmented', role: 'group', 'aria-label': 'What are you making?' }, [[undefined, 'pen', 'Story'], ['strip', 'picture', 'Comic']].map(([v, pic, label]) => h('button', { type: 'button', 'aria-pressed': String(v === layout), onclick: (e) => { layout = v; for (const b of kinds.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); box.focus(); } }, icon(pic), label)));
+  const form = h('form', { class: 'title-form', onsubmit: (e) => { e.preventDefault(); startNovel(box, layout); } }, box, h('button', { type: 'submit' }, 'Create'));
+  return { box, form, kinds };
 }
 function newNovel() {
-  const { box, form } = titleForm();
+  const { box, form, kinds } = titleForm();
   const row = h('div', { class: 'cover-ideas', 'aria-hidden': 'true' });
-  const dlg = modal('New novel', h('div', {}, form, row, h('p', { class: 'small muted' }, 'Already written some of it? ', h('a', { href: '#/import', onclick: () => dlg.close() }, 'Import a manuscript'))));
+  const dlg = modal('New novel', h('div', {}, kinds, form, row, h('p', { class: 'small muted' }, 'Already written some of it? ', h('a', { href: '#/import', onclick: () => dlg.close() }, 'Import a manuscript'))));
   form.addEventListener('submit', () => box.value.trim() && dlg.close());
   liveCovers(row, box, ws.novels.length ? ws.novels.map((n) => n.title) : ['Untitled']);
   box.focus();
@@ -37,12 +39,12 @@ function newNovel() {
 
 async function viewStart() {
   const { examples } = ws.exists ? { examples: [] } : await api('GET', 'api/examples');
-  const { box, form } = titleForm();
+  const { box, form, kinds } = titleForm();
   const row = h('div', { class: 'cover-ideas', 'aria-hidden': 'true' });
   const titles = examples.flatMap((x) => x.novels);
   fill($app, h('div', { class: 'start' },
     h('h1', {}, 'What’s your story called?'),
-    form,
+    kinds, form,
     h('p', { class: 'muted' }, 'You can change it later. Already written some of it? ', h('a', { href: '#/import' }, 'Import a manuscript')),
     row,
     examples.length ? h('section', {}, h('h2', {}, 'Or snoop around someone else’s desk'), exampleRow(examples)) : null));
@@ -62,7 +64,7 @@ function keepWriting(last) {
       h('span', { class: 'keep-where' }, last.title === kindLabel(last) ? last.title : `${n.title}, ${kindLabel(last)}`),
       h('strong', {}, last.title === kindLabel(last) ? n.title : last.title),
       last.tail ? h('q', { class: 'keep-tail' }, last.tail) : null,
-      h('span', { class: 'button' }, icon('pen'), last.words ? 'Keep writing' : 'Start writing')));
+      h('span', { class: 'button' }, icon(n.comic ? 'picture' : 'pen'), n.comic ? 'Open the chapter' : last.words ? 'Keep writing' : 'Start writing')));
   return applyTone(el, cover, `${n.slug}/${n.cover || n.title}`);
 }
 

@@ -14,6 +14,7 @@ html:not([data-start='app']) body { padding: 0; }
 .w-hero > * { min-width: 0; }
 .w-hero h1 { font-size: clamp(2.75rem, 1.4rem + 5.2vw, 5.4rem); line-height: .96; }
 .w-title { display: flex; gap: .6rem; margin-top: 1.75rem; }
+.w-hero .link-button { color: inherit; }
 .w-title input { flex: 1; min-width: 0; min-height: 62px; font-size: 1.2rem; font-weight: 600; padding-inline: 1.2rem; background: #fff !important; color: #111; border-color: #fff; }
 .w-title input::placeholder { color: #5f5f64; }
 .w-title input:focus { border-color: #111; }

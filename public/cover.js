@@ -4,7 +4,7 @@
 // "file too big" and nothing to prepare in another program.
 // "Draw one" picks a style and a palette from a grid of designs drawn from the novel's own title and the
 // author's name (window.Covers, lib/cover.js), and saves an SVG through the same path as a picture.
-/* global h, api, fill, flush, toast, fail, modal, route, ws, icon, coverOf, Covers */
+/* global Strip, h, api, fill, flush, toast, fail, modal, route, ws, icon, coverOf, Covers */
 
 // ---------- pictures from the author's device ----------
 
@@ -46,7 +46,8 @@ async function fitPicture(file, { max = 2000 } = {}) {
   const keep = /^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type);
   const pic = await readPicture(file);
   URL.revokeObjectURL(pic.url);
-  if (keep && file.size <= MAX_PICTURE && Math.max(pic.width, pic.height) <= max * 1.5) return { name: file.name || 'picture.png', data: await blobBase64(file) };
+  const turned = file.type === 'image/jpeg' && Strip.isTurned(new Uint8Array(await file.slice(0, 262144).arrayBuffer())); // a phone photo on its side: turned for real
+  if (keep && !turned && file.size <= MAX_PICTURE && Math.max(pic.width, pic.height) <= max * 1.5) return { name: file.name || 'picture.png', data: await blobBase64(file) };
   const blob = await pictureJpeg(pic, { max });
   return { name: `${(file.name || 'picture').replace(/\.[^.]*$/, '')}.jpg`, data: await blobBase64(blob) };
 }

@@ -80,6 +80,21 @@ Everything saves by itself as you type.
 | **Goals** | Words per day, streaks, and a target for a chapter if you want one |
 | **Download as e-book** | An EPUB of what's out, or of everything for your editor |
 
+### Drawing a comic
+
+For comics that scroll, like a webtoon. Press **Comic** when you name your story (or change *How is it read?* under *About the story*). Then a chapter is pictures instead of a page to type on.
+
+1. **Drop in all its pictures at once.** They're sorted by file name, with 2 before 10. A long drawing is cut into slices by the desk, in a calm place where it can, and readers never see the cuts.
+2. **Put them in order** by dragging. On a phone, hold a picture for a moment first. Pressing one shows buttons to move it, write its words or take it out.
+3. **Write what's said**, one line for each thing: `Pim: Sorry!` The words are for readers who can't see the pictures, for search and for translation. You can publish without them, and the desk says how many are missing.
+
+Good to know:
+
+- The format is still a [draft](https://github.com/Yashjadeja7/open-serial/blob/main/spec/drafts.md#d10-comics). Serial Reader shows it edge to edge. An older app shows the same chapter as a text with pictures.
+- Pictures up to 4096 pixels and 2 MB are published as you made them, without their hidden details. Longer, wider or heavier ones are cut and saved again, at most 1600 pixels wide.
+- Comics are big. The web version keeps every picture in your browser, so keep a backup of a long one.
+- A picture you take out stays with your work, so *History* can bring it back.
+
 ### The screens
 
 | Screen | What it's for |
@@ -187,6 +202,7 @@ Plain HTML, CSS and JavaScript, and a small Node server that only listens on thi
 | `lib/api.js` | Every request the screens make, answered the same way on the computer (`server.js`) and in the browser (`lib/browser/`) |
 | `lib/build.js`, `lib/pages.js` | The public files and web pages. `lib/texts.js` reads each text once and remembers its facts |
 | `lib/check.js`, `lib/publish.js` | Check, write, and remember what readers already have |
+| `lib/strip.js`, `lib/picture-size.js`, `public/comic.js` | Comics: a chapter's text read as pictures and their words, where to cut a long drawing, and the screen to arrange them |
 | `lib/releases.js` | Every planned release, built and sealed ahead of time |
 | `lib/browser/` | The web version: storage, seal, account, and small stand-ins for what Node has and a browser doesn't |
 | `lib/desk-sync.js` | A desk as a list of files, and putting two changed copies together without losing a word |

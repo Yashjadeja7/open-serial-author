@@ -951,3 +951,43 @@ body:has(.keep-safe) #account button { display: none; }
 .link-new { display: flex; gap: .6rem; max-width: 34rem; margin: 0; }
 .link-new input { flex: 1; min-width: 0; }
 .talked { margin: 0; padding-left: 1.3rem; display: grid; gap: .4rem; }
+
+/* A comic's chapter (comic.js): all its pictures to put in order, or one by one with their words. */
+.comic .sheet { max-width: 64rem; }
+.comic-head { position: sticky; top: var(--bar-h); z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .5rem 0; background: var(--bg); }
+.comic-head .segmented { margin: 0; }
+.comic-head .grow { flex: 1; }
+.comic-status { margin: 0; min-height: 1.5rem; }
+.comic-drop { width: 100%; min-height: 42vh; align-content: center; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.comic-drop strong { color: var(--ink); font-size: 1.15rem; }
+.comic-drop .hint { max-width: 26rem; font-weight: 400; white-space: normal; }
+.comic-drop .icon { width: 2rem; height: 2rem; }
+.comic-drop:hover, .comic-board.over .comic-drop { border-color: var(--accent); background: var(--soft); color: var(--ink); }
+.tiles, .said-list { list-style: none; margin: 0; padding: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .9rem; }
+[inert] > .tiles, [inert] > .said-list { opacity: .5; }
+.tile { position: relative; min-width: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tile-pic { display: block; width: 100%; aspect-ratio: 3 / 4; min-height: 0; padding: 0; overflow: hidden; background: var(--surface-2); border-radius: 10px; cursor: grab; }
+.tile-pic:hover { background: var(--surface-2); }
+.tile-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
+.tile-text { display: block; height: 100%; padding: .7rem; overflow: hidden; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; font: .85rem/1.4 var(--read); color: var(--ink); }
+.tile-n { position: absolute; top: .4rem; left: .4rem; padding: .25rem .45rem; border-radius: 6px; background: rgb(0 0 0 / .72); color: #fff; font: 700 .78rem/1 var(--ui); pointer-events: none; }
+.is-text .tile-n { top: auto; bottom: .4rem; }
+.tile.chosen .tile-pic { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tile-tools { position: absolute; inset: auto .3rem .3rem; display: grid; grid-template-columns: 1fr 1fr; justify-items: center; border-radius: 10px; background: var(--bg); box-shadow: var(--shadow); }
+.tile-tools .icon-button { min-width: 44px; min-height: 44px; }
+.tile.lifted { opacity: .3; }
+.tile.ghost { position: fixed; z-index: 60; top: 0; left: 0; pointer-events: none; opacity: .92; box-shadow: var(--shadow); list-style: none; }
+.tile.ghost .tile-tools { display: none; }
+.gap-before::before, .gap-after::after { content: ''; position: absolute; z-index: 1; inset-block: 0; width: 4px; border-radius: 2px; background: var(--accent); }
+.gap-before::before { inset-inline-start: calc(-.45rem - 2px); }
+.gap-after::after { inset-inline-end: calc(-.45rem - 2px); }
+.said { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }
+.said:first-child { border-top: 0; }
+.said.is-text { grid-template-columns: minmax(0, 1fr); }
+.said img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--surface-2); }
+.said > div { min-width: 0; }
+.said:not(.is-text) > div { position: sticky; top: calc(var(--bar-h) + 4.5rem); align-self: start; }
+.said textarea { field-sizing: content; min-height: 7rem; }
+@media (max-width: 40rem) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; } .comic-head .wide-only { display: none; } .said:not(.is-text) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .9rem; } }
+.comic .preview img { width: 100%; margin: 0; border-radius: 0; }

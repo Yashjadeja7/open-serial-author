@@ -801,6 +801,9 @@ button.toggle-chip.add { color: var(--accent); }
 .club-rows li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
 .club-rows li > span { display: grid; }
 .found-novel .problem { color: var(--err); }
+.club-code + .problem:empty { display: none; }
+.found-novel .club-code { margin-bottom: 1.5rem; }
+.bridge-links { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; margin: 0; }
 
 /* ---------- the account in the bar, and the dot on Publish ---------- */
 #account { margin-left: auto; }

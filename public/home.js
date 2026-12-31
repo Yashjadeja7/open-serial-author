@@ -1,7 +1,7 @@
 'use strict';
 // The home screen: back into the chapter you were writing, your novels as covers, and your writing days.
 // And the start screen for someone with an empty desk. Every part comes from what is on the desk.
-/* global guidePanel, isOnline, canGoOnline, keepSafeLine, account, signedIn, whenText, announceNovels, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
+/* global guidePanel, isOnline, canGoOnline, keepSafeLine, account, signedIn, whenText, announceNovels, tellBridges, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
 
 const kindLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? e.label || 'Side story' : `Chapter ${e.number}`);
 
@@ -86,6 +86,7 @@ const restoreNovel = async (n) => { try { await api('POST', `api/novels/${n.slug
 async function viewHome() {
   if (!ws.exists) return viewStart();
   announceNovels().catch(() => {}); // novels that wait for their files to be online (clubs.js)
+  tellBridges().catch(() => {}); // the same for Mastodon (bridge.js)
   const example = ws.key.example;
   fill($app,
     example ? h('div', { class: 'notice slim' }, h('span', {}, `This is ${(ws.author || {}).name || 'an example'}’s desk. Try anything: nothing here goes online.`), isWeb() ? h('button', { class: 'plain', onclick: resetDesk }, 'Start my own') : null) : keepSafeLine(),

@@ -10,6 +10,7 @@
 //   AUTHOR_KEYS        secret key folder (default ~/.open-serial-author/keys, outside the workspace)
 //   OPEN_SERIAL_SPEC   the spec repo, for the full validator (default ../Web novel)
 //   CLUBS_URL          the club service novels can be listed at (default: the public one)
+//   BRIDGE_URL         a bridge to Mastodon, to let people follow novels from there (default: none)
 //   READER_APP_URL     the Serial Reader app for "Preview in Serial Reader" (default: the public one)
 //   PORT               default 5180
 const http = require('http');
@@ -70,6 +71,7 @@ const env = {
   store,
   readerAppUrl: readerAppUrl(process.env.READER_APP_URL),
   clubsUrl: process.env.CLUBS_URL,
+  bridgeUrl: process.env.BRIDGE_URL,
   exportDir: EXPORT_DIR,
   privateDir: PRIVATE_DIR,
   specRepo: specRepo(),

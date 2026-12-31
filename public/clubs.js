@@ -1,5 +1,5 @@
 // "Get it found" on the Publish page: Discover and clubs, per novel. The asking is in lib/clubs.js.
-/* global h, fill, api, ws, Clubs, ReaderLink, icon, toast, fail, plural, readerApp, liveLink, canGoOnline, isOnline */
+/* global h, fill, api, ws, Clubs, ReaderLink, icon, toast, fail, plural, readerApp, liveLink, canGoOnline, isOnline, bridgeSwitch, tellBridges */
 
 const clubsService = () => Clubs.clubsUrl(ws && ws.clubs);
 
@@ -28,11 +28,13 @@ function foundPanel() {
   if (!parts.length) return null;
   fill(box, h('h2', {}, 'Get it found'), parts.map((p) => p.el), h('p', { class: 'small' }, h('a', { href: `${readerApp()}#/clubs`, target: '_blank', rel: 'noopener' }, 'Start a club of your own', icon('external'))));
   announceNovels().then((changed) => parts.forEach((p) => changed.includes(p.slug) && p.draw())).catch(() => {});
+  tellBridges().then((changed) => changed && parts.forEach((p) => p.mastodon && p.mastodon.draw())).catch(() => {});
   return box;
 }
 
 function foundFor(n) {
   const el = h('div', { class: 'found-novel' });
+  const mastodon = bridgeSwitch(n); // null without a bridge
   const live = liveLink(n.slug, n.address);
   const inDiscover = () => (n.clubs || []).find((c) => c.address === Clubs.DISCOVER);
   const line = (c) => h('span', { class: `small ${c.state === 'problem' ? 'problem' : 'muted'}` }, c.words, c.error === 'no-rating' ? [' ', h('a', { href: `#/novel/${n.slug}/details` }, 'Choose one')] : c.error === 'not-signed' ? [' ', h('a', { href: '#/profile' }, 'Make your seal')] : null);
@@ -62,8 +64,8 @@ function foundFor(n) {
         if ((n.clubs || []).some((c) => c.address === r.club.address)) return fill(status, `It’s already in ${r.club.name}.`);
         set([...(n.clubs || []), r.club]).catch(fail);
       } }, h('label', {}, h('strong', {}, 'Put it in a club'), input), h('button', { class: 'plain', disabled: !live || null }, 'Add')),
-      status);
+      status, mastodon ? mastodon.el : null);
   };
   draw();
-  return { slug: n.slug, el, draw };
+  return { slug: n.slug, el, draw, mastodon };
 }

@@ -115,6 +115,7 @@ Good to know:
 - **Every free chapter is an ordinary web page.** Readers need no app, and search engines can find it. Chapters for adults only, or still locked, get no such page.
 - **Preview in Serial Reader** shows a novel exactly as readers will get it, before anything is uploaded. Drafts and locked chapters are never in it. How the two apps work together: [connected apps](https://github.com/Yashjadeja7/open-serial/blob/main/docs/connected-apps.md).
 - **Show it in Discover** puts a novel in the list every copy of Serial Reader shows. Only its web address is sent.
+- **Let people follow it from Mastodon** gives a novel an account there that posts its new chapters. It's off until you switch it on, and only shown if the desk has a bridge (`BRIDGE_URL`).
 - **Numbers** answers four questions: how many chapters were opened, where readers stop, when they read, and which of your links brought them. These are openings, not people: no cookies, no names, and a number under 10 shows as "under 10".
 
 ### Your own host: sales and comments
@@ -166,6 +167,7 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 | `ACCOUNTS_URL` | The same places | The account service people sign in to (see [Accounts](#accounts)). Without it, a desk without sign-in. In `config.json` it is `accountUrl` |
 | `APP_URL` | The same places; Vercel and Netlify don't need it | This copy's own address, for example `https://desk.example/`. Signing in works only there |
 | `CLUBS_URL` | The same places | The club service behind *Get it found*. Without it, the public one. In `config.json` it is `clubsUrl` |
+| `BRIDGE_URL` | The same places | A [bridge to Mastodon](https://github.com/Yashjadeja7/open-serial/blob/main/bridge/README.md), for *Let people follow it from Mastodon*. Without it, the switch isn't shown. In `config.json` it is `bridgeUrl` |
 | `config.json` | `dist-web/config.json`, after building or uploading | Holds `readerAppUrl`, read each time the app starts. Edit it on your host to change the reader app without rebuilding |
 | `PORT`, `HOST`, `WEB_BASE` | `bin/serve-web.js` and Docker | Where the small server listens (default `127.0.0.1:5190`; `0.0.0.0:8080` in Docker) and the sub-folder it serves under (default `/`). `READER_APP_URL` set here replaces the one in `config.json` |
 

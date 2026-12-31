@@ -1,7 +1,7 @@
 'use strict';
 // The Publish page. Signed in, one button puts everything online at the author's own address, with every
 // planned chapter sent ahead (lib/releases.js). Someone with their own website gets the files instead.
-/* global h, fill, api, fail, toast, flush, loadWs, route, icon, plural, kb, fmtDate, field, ws, isWeb, coverOf, emptyState, ReaderLink, readerApp, readerButton, openInReader, foundPanel,
+/* global h, fill, api, fail, toast, flush, loadWs, route, icon, plural, kb, fmtDate, field, ws, isWeb, coverOf, emptyState, ReaderLink, readerApp, readerButton, openInReader, foundPanel, tellBridges,
    desk, account, signedIn, signInButtons, wordsSheet, unlockSheet, lostSheet, lastResult:writable, previewInReader, isOnline */
 
 function fixLink(p) {
@@ -49,7 +49,7 @@ async function goOnline() {
   await loadWs();
   await drawMissingCovers();
   const r = await desk().goLive();
-  if (r.ok) await loadWs();
+  if (r.ok) { await loadWs(); tellBridges({ all: true }).catch(() => {}); } // the bridge posts the new chapter now, not at its next look
   return r;
 }
 // From anywhere on the desk: publish, and say how it went without leaving the page.

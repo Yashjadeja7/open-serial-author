@@ -82,16 +82,19 @@ Everything saves by itself as you type.
 
 ### Drawing a comic
 
-For comics that scroll, like a webtoon. Press **Comic** when you name your story (or change *How is it read?* under *About the story*). Then a chapter is pictures instead of a page to type on.
+For comics that scroll, like a webtoon, and for comics with pages, like a manga. Press **Comic** when you name your story (or change *How is it read?* under *About the story*). Then a chapter is pictures instead of a page to type on. The first empty chapter asks how people read it: scrolling down, or turning pages, from left to right or from right to left.
 
-1. **Drop in all its pictures at once.** They're sorted by file name, with 2 before 10. A long drawing is cut into slices by the desk, in a calm place where it can, and readers never see the cuts.
+1. **Drop in all its pictures at once,** or one CBZ or ZIP file. They're sorted by file name, with 2 before 10. In a comic that scrolls, a long drawing is cut into slices by the desk, in a calm place where it can, and readers never see the cuts.
 2. **Put them in order** by dragging. On a phone, hold a picture for a moment first. Pressing one shows buttons to move it, write its words or take it out.
 3. **Write what's said**, one line for each thing: `Pim: Sorry!` The words are for readers who can't see the pictures, for search and for translation. You can publish without them, and the desk says how many are missing.
 
+**With pages,** the ones that face each other on a wide screen are joined. The first one is a cover and stands alone, and a drawing over two pages is one wide picture. Press a page to say that it stands alone, or starts a pair.
+
 Good to know:
 
-- The format is still a [draft](https://github.com/Yashjadeja7/open-serial/blob/main/spec/drafts.md#d10-comics). Serial Reader shows it edge to edge. An older app shows the same chapter as a text with pictures.
-- Pictures up to 4096 pixels and 2 MB are published as you made them, without their hidden details. Longer, wider or heavier ones are cut and saved again, at most 1600 pixels wide.
+- The format is still a [draft](https://github.com/Yashjadeja7/open-serial/blob/main/spec/drafts.md#d10-comics). Serial Reader shows both kinds. An older app shows the same chapter as a text with pictures.
+- Pictures up to 4096 pixels and 2 MB are published as you made them, without their hidden details. Longer, wider or heavier ones are cut and saved again, at most 1600 pixels wide. Pages are never cut, only made smaller.
+- A CBZ that says it's a manga sets the direction by itself. CBR files don't open here: save them as CBZ first.
 - Comics are big. The web version keeps every picture in your browser, so keep a backup of a long one.
 - A picture you take out stays with your work, so *History* can bring it back.
 

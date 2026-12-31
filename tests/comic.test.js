@@ -1,5 +1,5 @@
 'use strict';
-// Comics to scroll through (a draft of the standard: spec/drafts.md D10): the chapter's text as pictures and their
+// Comics (a draft of the standard: spec/drafts.md D10): the chapter's text as pictures and their
 // words (lib/strip.js), how big a picture is (lib/picture-size.js), and what is published (lib/build.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -171,6 +171,40 @@ test('a novel made of text is published as before, and a comic is started as one
   assert.ok(novel.entries[0].word_count > 0);
   assert.ok(![...built.files.keys()].some((k) => k.endsWith('.pictures.json')));
   assert.equal(store.createProject({ title: 'Drawn', layout: 'strip' }).novel.layout, 'strip');
+  assert.equal(store.createProject({ title: 'Turned', layout: 'pages' }).novel.layout, 'pages');
   assert.equal(store.createProject({ title: 'Typed' }).novel.layout, undefined);
   assert.equal(store.createProject({ title: 'Odd', layout: 'spiral' }).novel.layout, undefined);
+});
+
+// ---------- comics with pages ----------
+
+test('pages that face each other: the same answers as every reading app', (t) => {
+  const repo = specRepo();
+  if (!repo) return t.skip('the standard isn’t beside this folder');
+  const { cases, directions } = require(path.join(repo, 'tests', 'vectors', 'comic-pages.json'));
+  for (const c of cases) assert.deepEqual(Strip.sheetsOf(c.items, c.direction), c.expect, c.name);
+  for (const c of directions) assert.equal(Strip.pageDirection(c.novel), c.expect, JSON.stringify(c.novel));
+});
+
+test('which way pages turn when nobody says so: as the language is read', () => {
+  assert.equal(Strip.pageDirection({ language: 'he' }), 'rtl');
+  assert.equal(Strip.pageDirection({ language: 'en-GB' }), 'ltr');
+  assert.equal(Strip.pageDirection({ language: 'ar', page_direction: 'ltr' }), 'ltr');
+  assert.deepEqual([Strip.pageOf('alone', 'rtl'), Strip.pageOf('start', 'rtl'), Strip.pageOf('start', 'ltr'), Strip.pageOf(undefined, 'ltr')], ['center', 'right', 'left', undefined]);
+});
+
+test('a comic with pages is published with its direction, and with the pages the author placed', async () => {
+  const { store, keysDir, p } = comicStore({ chapters: 2 });
+  Object.assign(p.novel, { layout: 'pages', page_direction: 'rtl' });
+  p.entries[0].sides = { 'images/s0-1.png': 'start', 'images/s0-3.png': 'alone' };
+  Object.assign(p.entries[1], { access: 'locked', sides: { 'images/s1-1.png': 'start' }, price: [{ amount: 100, currency: 'USD' }] });
+  p.host = { address: p.novel.address };
+  store.saveProject(p);
+  const { built } = await prepare(store, { now: NOW, keysDir });
+  const novel = readJson(built.files, `${SITE}/novel.json`);
+  assert.deepEqual([novel.layout, novel.page_direction], ['pages', 'rtl']);
+  assert.equal(JSON.stringify(novel).includes('sides'), false, 'the desk’s own notes stay in the desk');
+  const pages = (files) => [...files.keys()].filter((k) => k.endsWith('.pictures.json')).map((k) => readJson(files, k).items.map((i) => i.page));
+  assert.deepEqual(pages(built.files), [['right', undefined, 'center']]);
+  assert.deepEqual(pages(built.privateFiles), [['right', undefined, undefined]]);
 });

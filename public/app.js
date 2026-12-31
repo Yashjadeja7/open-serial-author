@@ -661,6 +661,8 @@ function novelDetails(proj, slug) {
   const nv = proj.novel;
   const hosted = Boolean(ws.online.address && (nv.address || '').startsWith(ws.online.address)); // it lives at the address in the account
   nv.links = nv.links || []; nv.volumes = nv.volumes || []; nv.credits = nv.credits || [];
+  const turns = field('Which way do pages turn?', select(nv, 'page_direction', [['', 'As the text runs'], ['ltr', 'Left to right'], ['rtl', 'Right to left, like manga']]));
+  turns.hidden = nv.layout !== 'pages';
   return h('div', {},
     h('div', { class: 'panel' },
       field('Title', text(nv, 'title', { max: 300, dropEmpty: false })),
@@ -692,7 +694,8 @@ function novelDetails(proj, slug) {
         field('Language', text(nv, 'language', { placeholder: 'en' }), 'A short code: en, hi, es, pt-BR…'),
         field('Writing direction', select(nv, 'direction', [['', 'Automatic'], ['ltr', 'Left to right'], ['rtl', 'Right to left']])),
         field('What is it?', select(nv, 'kind', KINDS)),
-        field('How is it read?', select(nv, 'layout', [['', 'As text'], ['strip', 'As a comic, scrolling through pictures']]))),
+        field('How is it read?', select(nv, 'layout', [['', 'As text'], ['strip', 'As a comic, scrolling down'], ['pages', 'As a comic, turning pages']], { onchange: () => { turns.hidden = nv.layout !== 'pages'; } })),
+        turns),
       h('h3', {}, 'Volumes'), h('p', { class: 'hint' }, 'Split a long story into parts. Chapter numbers keep counting across volumes.'),
       listEditor(nv.volumes, (v, remove) => h('div', { class: 'row' },
         field('Number', text(v, 'number', { type: 'number', number: true })),

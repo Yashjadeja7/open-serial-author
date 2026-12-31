@@ -35,7 +35,7 @@ async function viewEntry(slug, id) {
   const e = proj.entries.find((x) => x.id === id);
   if (!e) throw new Error('That chapter doesn’t exist any more.');
   const isNotice = e.type === 'notice';
-  const comic = proj.novel.layout === 'strip' && !isNotice; // pictures to put in order instead of a page to type on (comic.js)
+  const comic = Strip.isComic(proj.novel) && !isNotice; // pictures to put in order instead of a page to type on (comic.js)
   e.notes = e.notes || [];
   e.pending = e.pending || {};
   const wasReleased = () => Boolean(e.released); // readers already have a version of it
@@ -488,7 +488,7 @@ async function viewEntry(slug, id) {
       typewriterButton,
       focusButton));
 
-  const board = comic ? comicBoard({ slug, id, text: () => area.value, write: rewrite, tools: [h('button', { type: 'button', class: 'icon-button', 'aria-label': 'History', title: 'History: earlier versions of this chapter', onclick: showHistory }, icon('history'))] }) : null;
+  const board = comic ? comicBoard({ slug, id, text: () => area.value, write: rewrite, novel: proj.novel, entry: e, changed: markDirty, fresh: Object.values(data.pictures || {}).every((n) => !n), tools: [h('button', { type: 'button', class: 'icon-button', 'aria-label': 'History', title: 'History: earlier versions of this chapter', onclick: showHistory }, icon('history'))] }) : null;
 
   // Keyboard shortcuts while this page is open.
   area.addEventListener('keydown', (ev) => {

@@ -952,6 +952,15 @@ body:has(.keep-safe) #account button { display: none; }
 .link-new input { flex: 1; min-width: 0; }
 .talked { margin: 0; padding-left: 1.3rem; display: grid; gap: .4rem; }
 
+/* Pages in the order they turn; two that face each other are joined. */
+.tiles.as-pages .tile-pic img { object-fit: contain; }
+.tile.wide { grid-column: span 2; }
+.tile.wide .tile-pic { aspect-ratio: 3 / 2; }
+.tile.pair-start:not(.gap-after)::after { content: ''; position: absolute; z-index: 1; top: calc(50% - .25rem); inset-inline-end: -1.2rem; width: 1.5rem; height: .5rem; border-radius: 99px; background: var(--ink); }
+.tile-side { direction: ltr; grid-column: 1 / -1; width: calc(100% - .5rem); min-height: 44px; margin: 0 .25rem .25rem; font-size: .8rem; }
+.comic-reads { display: grid; justify-items: start; gap: .6rem; margin: .5rem 0 1rem; }
+.comic-reads .segmented { margin: 0; }
+.comic-reads .hint { margin: 0; }
 /* A comic's chapter (comic.js): all its pictures to put in order, or one by one with their words. */
 .comic .sheet { max-width: 64rem; }
 .comic-head { position: sticky; top: var(--bar-h); z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .5rem 0; background: var(--bg); }

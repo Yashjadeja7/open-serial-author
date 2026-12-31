@@ -3,7 +3,7 @@
 // "Pictures" shows them all to put in order; "What’s said" shows each one large, with room for its words.
 // The chapter's text stays the only thing that is saved: this board reads it and writes it (editor.js).
 // Long pictures are cut into slices here, in the browser, before they are sent.
-/* global Strip, h, fill, api, toast, fail, icon, onPage, picture, plural, field, readPicture, canvasBlob, blobBase64, MAX_PICTURE */
+/* global Strip, Unzip, h, fill, api, toast, fail, icon, onPage, picture, plural, field, readPicture, canvasBlob, blobBase64, MAX_PICTURE */
 
 // ---------- one file from the author -> one or more pictures the format allows ----------
 
@@ -28,6 +28,21 @@ function rowsOf(pic, scale) {
     return busy;
   };
 }
+// The pictures inside a comic book archive (CBZ, or any ZIP), in the order of their names. Each is opened when it's its turn.
+// Answers { files: [{ name, open() -> File }], manga }: manga is true when it says that its pages go from right to left.
+const PICTURE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp' };
+const isArchive = (f) => /\.(cbz|zip)$/i.test(f.name) || /^application\/(zip|x-zip-compressed|x-cbz|vnd\.comicbook\+zip)$/.test(f.type);
+async function openArchive(file) {
+  if (file.size > 1024 ** 3) throw new Error('it’s over 1 GB. Open it on your computer and drop in one chapter at a time');
+  const zip = Unzip.openZip(new Uint8Array(await file.arrayBuffer()), { maxEntry: 128 * 1024 * 1024, maxTotal: 2 * 1024 ** 3 });
+  const kind = (n) => PICTURE_TYPES[(/\.(\w+)$/.exec(n) || [])[1]?.toLowerCase()];
+  const names = zip.names().filter((n) => kind(n) && !/(^|\/)(\.|__MACOSX\/)/.test(n)).sort(Strip.byName);
+  if (!names.length) throw new Error('there are no pictures in it');
+  const info = zip.names().find((n) => /(^|\/)ComicInfo\.xml$/i.test(n));
+  const manga = Boolean(info) && /<Manga>\s*YesAndRightToLeft\s*<\/Manga>/i.test(new TextDecoder().decode(zip.get(info)));
+  return { manga, files: names.map((n) => ({ name: n.split('/').pop(), open: () => new File([zip.get(n)], n.split('/').pop(), { type: kind(n) }) })) };
+}
+
 async function slice(pic, scale, from, to) {
   const canvas = h('canvas', { width: Math.max(1, Math.round(pic.width * scale)), height: to - from });
   const g = canvas.getContext('2d');
@@ -40,19 +55,22 @@ async function slice(pic, scale, from, to) {
     if (blob.type !== 'image/webp') blob = await canvasBlob(canvas, 'image/jpeg', quality); // Safari can't make WebP
     if (blob.size <= MAX_PICTURE) return blob;
   }
-  throw new Error('it’s over 2 MB, even after cutting');
+  throw new Error('it’s over 2 MB, even after making it smaller');
 }
 // A picture within the limits goes as it is, untouched. Answers [{ blob, name }].
-async function slicesOf(file) {
+// pages: this is a page to turn, so it's never cut. One that is too big is made smaller.
+async function slicesOf(file, pages) {
   const pic = await readPicture(file);
   try {
     const base = (file.name || 'picture').replace(/\.[^.]*$/, '');
     const vector = file.type === 'image/svg+xml';
     const fits = file.size <= MAX_PICTURE && Math.max(pic.width, pic.height) <= Strip.MAX_SIDE;
-    if (file.type === 'image/gif' && !fits) throw new Error('it moves, so it can’t be cut. Make it smaller than 2 MB and 4096 pixels');
+    if (file.type === 'image/gif' && !fits) throw new Error('it moves, so the desk can’t change it. Make it smaller than 2 MB and 4096 pixels');
     if (fits && /^image\/(png|jpeg|webp|gif)$/.test(file.type) && !Strip.isTurned(new Uint8Array(await file.slice(0, 262144).arrayBuffer()))) return [{ blob: file, name: file.name }];
-    const scale = vector ? Strip.MAX_WIDTH / pic.width : Math.min(1, Strip.MAX_WIDTH / pic.width);
-    const cuts = Strip.cutsFor(Math.max(1, Math.round(pic.height * scale)), rowsOf(pic, scale));
+    const whole = Strip.PAGE_SIDE / Math.max(pic.width, pic.height);
+    const scale = pages ? (vector ? whole : Math.min(1, whole)) : vector ? Strip.MAX_WIDTH / pic.width : Math.min(1, Strip.MAX_WIDTH / pic.width);
+    const tall = Math.max(1, Math.round(pic.height * scale));
+    const cuts = pages ? [tall] : Strip.cutsFor(tall, rowsOf(pic, scale));
     const out = [];
     for (const [i, to] of cuts.entries()) {
       const blob = await slice(pic, scale, i ? cuts[i - 1] : 0, to);
@@ -65,8 +83,13 @@ async function slicesOf(file) {
 // ---------- the board ----------
 
 // text(): the chapter as it is now; write(text, { typed }): keep it. tools: buttons for its top row.
+// novel: how the comic is read (layout, page_direction); entry.sides: { 'images/…': 'alone' | 'start' }, for pages.
+// changed(): keep those. fresh: no chapter has pictures yet, so this is the moment to ask how it's read.
 // Answers { el, load(text), count }.
-function comicBoard({ slug, id, text, write, tools = [] }) {
+function comicBoard({ slug, id, text, write, novel, entry, changed, fresh = false, tools = [] }) {
+  const isPages = () => novel.layout === 'pages';
+  const direction = () => (isPages() ? Strip.pageDirection(novel) : 'ltr');
+  const reads = (layout, turn) => { novel.layout = layout; if (layout === 'pages') novel.page_direction = turn || Strip.pageDirection(novel); else delete novel.page_direction; changed(); draw(); };
   let blocks = Strip.toBlocks(text());
   let mode = 'pictures';
   let busy = null; // { done, total } while pictures are being added
@@ -87,21 +110,30 @@ function comicBoard({ slug, id, text, write, tools = [] }) {
   };
 
   // ----- adding -----
-  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', onchange: () => { const files = [...input.files]; input.value = ''; add(files); } });
+  const input = h('input', { type: 'file', accept: 'image/*,.cbz,.zip', multiple: true, class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', onchange: () => { const files = [...input.files]; input.value = ''; add(files); } });
   async function add(files, at = blocks.length) {
-    files = [...files].sort((a, b) => Strip.byName(a.name, b.name));
-    if (!files.length) return;
     if (busy) return toast('Still adding the last ones. One moment.');
-    const added = [];
     const failed = [];
+    const asked = [...files].sort((a, b) => Strip.byName(a.name, b.name));
+    files = [];
+    let manga = false;
+    for (const f of asked) {
+      if (/\.(cbr|rar|cb7|7z|pdf)$/i.test(f.name)) { failed.push([f.name, 'the desk can’t open this kind of file. Save it as a CBZ or ZIP, or drop in the pictures']); continue; }
+      if (!isArchive(f)) { files.push({ name: f.name, open: () => f }); continue; }
+      try { const a = await openArchive(f); files.push(...a.files); manga = manga || a.manga; } catch (e) { failed.push([f.name, e.message.replace(/\.$/, '')]); }
+    }
+    if (manga && fresh && !blocks.length && !(isPages() && direction() === 'rtl')) { reads('pages', 'rtl'); toast('This one says that it’s a manga, so its pages turn from right to left.'); }
+    if (!files.length) return draw(), showProblems(failed);
+    const added = [];
     busy = { done: 0, total: files.length };
     draw();
     try {
-      for (const file of files) {
+      for (const f of files) {
         if (!el.isConnected) return toast(`You left the page, so only ${busy.done} of ${files.length} were added.`);
         drawStatus();
         try {
-          const slices = await slicesOf(file);
+          const file = f.open();
+          const slices = await slicesOf(file, isPages());
           const next = [];
           for (const s of slices) {
             const r = await api('POST', `api/novels/${slug}/files`, { kind: 'image', name: `${id.slice(0, 20)}-${s.name}`, data: await blobBase64(s.blob) });
@@ -112,14 +144,17 @@ function comicBoard({ slug, id, text, write, tools = [] }) {
           at += next.length;
           added.push(...next);
           if (el.isConnected) { save(); draw(); }
-        } catch (e) { failed.push([file.name, e.message]); }
+        } catch (e) { failed.push([f.name, e.message]); }
         busy.done++;
       }
     } finally { busy = null; draw(); }
-    if (failed.length) fill(problems, h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, failed.length === 1 ? 'One file wasn’t added.' : `${failed.length} files weren’t added.`)), h('ul', {}, failed.slice(0, 8).map(([n, why]) => h('li', {}, `${n}: ${why}`)), failed.length > 8 ? h('li', {}, `…and ${failed.length - 8} more`) : null))); else fill(problems);
+    showProblems(failed);
     if (added.length) toast(added.length > files.length - failed.length ? `Added ${plural(files.length - failed.length, 'file')}, cut into ${plural(added.length, 'picture')}. Readers won’t see the cuts.` : `Added ${plural(added.length, 'picture')}.`, { label: 'Undo', run: () => { blocks = blocks.filter((b) => !added.includes(b)); save(); draw(); } });
   }
   const problems = h('div', {});
+  function showProblems(failed) {
+    if (failed.length) fill(problems, h('div', { class: 'notice warn' }, h('p', {}, h('strong', {}, failed.length === 1 ? 'One file wasn’t added.' : `${failed.length} files weren’t added.`)), h('ul', {}, failed.slice(0, 8).map(([n, why]) => h('li', {}, `${n}: ${why}`)), failed.length > 8 ? h('li', {}, `…and ${failed.length - 8} more`) : null))); else fill(problems);
+  }
 
   // ----- order -----
   function move(b, to, open = true) {
@@ -233,6 +268,30 @@ function comicBoard({ slug, id, text, write, tools = [] }) {
 
   // ----- drawing -----
   const button = (name, label, run, off = false) => h('button', { type: 'button', class: 'icon-button', 'aria-label': label, title: label, disabled: off, onclick: run }, icon(name));
+  // Which pages readers with a wide screen see side by side. Known once the pictures here have loaded.
+  let marking = 0;
+  function markPairs() {
+    cancelAnimationFrame(marking);
+    if (!isPages() || mode !== 'pictures') return;
+    marking = requestAnimationFrame(() => {
+      const all = tiles();
+      if (all.length !== blocks.length) return;
+      const items = blocks.map((b, i) => {
+        if (!isPic(b)) return null;
+        const img = all[i].querySelector('img');
+        const [width, height] = img && img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : [2, 3];
+        return { width, height, page: Strip.pageOf((entry.sides || {})[b.src], direction()) };
+      });
+      all.forEach((t, i) => t.classList.toggle('wide', Boolean(items[i] && items[i].width > items[i].height)));
+      for (const s of Strip.sheetsOf(items, direction())) s.forEach((n, i) => { all[n].classList.toggle('pair-start', Boolean(items[n]) && s.length === 2 && i === 0); all[n].classList.toggle('pair-end', Boolean(items[n]) && s.length === 2 && i === 1); });
+    });
+  }
+  const sideOf = (b) => h('select', { class: 'tile-side', 'aria-label': `${nameOf(b)}, where two pages are shown`, onchange: (ev) => {
+    const sides = { ...entry.sides };
+    if (ev.target.value) sides[b.src] = ev.target.value; else delete sides[b.src];
+    if (Object.keys(sides).length) entry.sides = sides; else delete entry.sides;
+    changed(); markPairs();
+  } }, [['', 'Automatic'], ['alone', 'Alone'], ['start', 'Starts pair']].map(([v, l]) => h('option', { value: v, selected: ((entry.sides || {})[b.src] || '') === v ? 'selected' : null }, l)));
   const thumb = (b, alt = '') => picture(src(b), { alt, loading: 'lazy', decoding: 'async', draggable: 'false' });
   function tile(b, i) {
     const name = nameOf(b);
@@ -245,10 +304,11 @@ function comicBoard({ slug, id, text, write, tools = [] }) {
       } }, isPic(b) ? thumb(b) : h('span', { class: 'tile-text' }, b.text || 'Empty text')),
       h('span', { class: 'tile-n', 'aria-hidden': 'true' }, isPic(b) ? String(pics().indexOf(b) + 1) : 'Text'),
       b === chosen ? h('span', { class: 'tile-tools' },
-        button('left', `Move ${name.toLowerCase()} earlier`, () => move(b, i - 1), i === 0),
-        button('right', `Move ${name.toLowerCase()} later`, () => move(b, i + 2), i === blocks.length - 1),
+        button(direction() === 'rtl' ? 'right' : 'left', `Move ${name.toLowerCase()} earlier`, () => move(b, i - 1), i === 0),
+        button(direction() === 'rtl' ? 'left' : 'right', `Move ${name.toLowerCase()} later`, () => move(b, i + 2), i === blocks.length - 1),
         button('pen', isPic(b) ? 'Write what’s said' : 'Change the text', () => { setMode('words'); const box = body.children[0].children[blocks.indexOf(b)]; box.scrollIntoView({ block: 'center' }); box.querySelector('textarea').focus({ preventScroll: true }); }),
-        button('trash', `Take out ${name.toLowerCase()}`, () => remove(b))) : null);
+        button('trash', `Take out ${name.toLowerCase()}`, () => remove(b)),
+        isPages() && isPic(b) ? sideOf(b) : null) : null);
     return li;
   }
   function wordsRow(b) {
@@ -259,7 +319,12 @@ function comicBoard({ slug, id, text, write, tools = [] }) {
       h('div', {}, field(nameOf(b), box),
         h('label', { class: 'check' }, quiet, 'Nothing to say here')));
   }
-  const dropZone = () => h('button', { type: 'button', class: 'drop comic-drop', onclick: () => input.click() }, icon('picture'), h('strong', {}, 'Choose the pictures'), h('span', { class: 'hint' }, matchMedia('(pointer: coarse)').matches ? 'All of them at once. They’re put in order by file name, and long ones are cut into slices for you.' : 'Or drop all of them here. They’re put in order by file name, and long ones are cut into slices for you.'));
+  const pick = (label, options, now, run) => h('div', { class: 'segmented', role: 'group', 'aria-label': label }, options.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(v === now), onclick: () => run(v) }, l)));
+  const howItReads = () => h('div', { class: 'comic-reads' },
+    pick('How do people read it?', [['strip', 'Scroll down'], ['pages', 'Turn pages']], novel.layout, (v) => reads(v)),
+    isPages() ? pick('Which way do pages turn?', [['ltr', 'Left to right'], ['rtl', 'Right to left']], direction(), (v) => reads('pages', v)) : null,
+    h('p', { class: 'hint' }, isPages() ? (direction() === 'rtl' ? 'Like a manga.' : 'Like a comic book.') : 'Like a webtoon: one long drawing. The desk cuts it into slices, and readers never see the cuts.'));
+  const dropZone = () => h('button', { type: 'button', class: 'drop comic-drop', onclick: () => input.click() }, icon('picture'), h('strong', {}, 'Choose the pictures'), h('span', { class: 'hint' }, `${matchMedia('(pointer: coarse)').matches ? 'All of them at once' : 'Or drop all of them here'}, or one CBZ or ZIP file. They’re put in order by file name${isPages() ? '.' : ', and long ones are cut into slices for you.'}`));
   function draw() {
     drawStatus();
     const some = blocks.length > 0;
@@ -269,12 +334,14 @@ function comicBoard({ slug, id, text, write, tools = [] }) {
       some ? h('button', { type: 'button', class: 'plain small-button', disabled: Boolean(busy), onclick: () => input.click() }, icon('plus'), h('span', {}, 'Add', h('span', { class: 'wide-only' }, ' pictures'))) : null);
     body.inert = Boolean(busy);
     fill(body,
-      !some ? (busy ? null : dropZone())
-        : mode === 'pictures' ? [h('ol', { class: 'tiles' }, blocks.map(tile))]
+      !some ? (busy ? null : [fresh ? howItReads() : null, dropZone()])
+        : mode === 'pictures' ? [h('ol', { class: `tiles${isPages() ? ' as-pages' : ''}`, dir: isPages() ? direction() : null }, blocks.map(tile))]
           : [h('ol', { class: 'said-list' }, blocks.map(wordsRow))]);
-    hint.textContent = !some ? '' : mode === 'pictures' ? 'Drag a picture to move it. Press one for more.' : 'One line for each thing, with a name if someone says it. Readers who can’t see the picture hear it, and it makes the chapter searchable.';
+    hint.textContent = !some ? '' : mode === 'pictures' ? (isPages() ? 'Pages that are joined face each other on a wide screen. Drag one to move it. Press it for more.' : 'Drag a picture to move it. Press one for more.') : 'One line for each thing, with a name if someone says it. Readers who can’t see the picture hear it, and it makes the chapter searchable.';
     hint.hidden = !some;
     addText.hidden = !some || Boolean(busy);
+    for (const img of body.querySelectorAll('.tile img')) if (!img.complete) img.addEventListener('load', markPairs, { once: true });
+    markPairs();
   }
   function setMode(m) { mode = m; chosen = null; draw(); }
   const head = h('div', { class: 'comic-head' });

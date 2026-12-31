@@ -6,6 +6,10 @@ const B = require('../lib/bridge');
 const { handle } = require('../lib/api');
 const { build } = require('../lib/build');
 const { exampleStore, readJson } = require('./helpers');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const Releases = require('../lib/releases');
 
 const S = 'https://bridge.example.net/';
 const NOVEL = 'https://fox.example.net/novel.json';
@@ -69,4 +73,70 @@ test('only the service and the name are published, and not while the novel is ke
   assert.equal('extensions' in await novelFile(), false);
   await put({ bridge: null });
   assert.equal('bridge' in store.getProject(slug), false);
+});
+
+test('switching it on or off is a change that isn’t online yet, so the Publish page offers "Update"', async () => {
+  const { store } = exampleStore();
+  const env = { store };
+  const [slug] = store.slugs();
+  const now = '2026-12-22T12:00:00Z';
+  const set = (bridge, unlisted) => { const p = store.getProject(slug); p.bridge = bridge; p.novel.address = `https://pages.test/@me/${slug}/`; p.novel.unlisted = unlisted; store.saveProject(p); };
+  const changed = () => Releases.state(env, now).changed;
+  const publish = async () => {
+    // The print is only made while publishing: the same novel, put online as it is now.
+    const made = await Releases.prepare({ store, signing: 'unsupported', keys: { status: async () => ({ has: false }) }, prepare: async (t, ws) => { const built = await build(ws || store.load(), { now: t }); return { built, problems: [] }; } }, { address: 'https://pages.test/@me/', now });
+    Releases.remember(env, made, now);
+    assert.equal(changed(), false);
+  };
+  const on = { service: S, name: 'fox', state: 'waiting' };
+  set(undefined);
+  await publish();
+  set(on);
+  assert.equal(changed(), true, 'on');
+  await publish();
+  set({ ...on, state: 'on', followers: 9, at: now });
+  assert.equal(changed(), false, 'what the bridge says about it isn’t in the novel file');
+  set({ ...on, off: true });
+  assert.equal(changed(), true, 'off');
+  set({ ...on, name: 'fox-2' });
+  assert.equal(changed(), true, 'another name');
+  set(undefined, true);
+  await publish();
+  set(on, true);
+  assert.equal(changed(), false, 'a novel kept out of lists has nothing about it in its file');
+});
+
+// The page's own code, with a bridge that takes its time.
+function page(bridge) {
+  let answer;
+  const saved = [];
+  const ctx = vm.createContext({
+    ws: { novels: [{ slug: 'x', address: 'a', bridge }] }, saved,
+    Bridge: { ...B, ask: () => new Promise((ok) => { answer = ok; }) },
+    liveLink: () => NOVEL, isOnline: () => false,
+    api: async (method, url, body) => { saved.push(body.bridge); },
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'bridge.js'), 'utf8'), ctx);
+  return { ctx, saved, say: (b) => answer(b) };
+}
+test('an answer that comes late never undoes what the author did meanwhile', async () => {
+  const on = { service: S, name: 'fox', state: 'on', handle: '@fox@bridge.example.net' };
+  for (const [what, next] of [['switched off', { ...on, off: true, state: 'waiting' }], ['taken back', null], ['another name', { ...on, name: 'fox-2', state: 'waiting' }]]) {
+    for (const reloaded of [false, true]) {
+      const p = page(on);
+      const asking = p.ctx.tellBridges();
+      const shown = p.ctx.ws.novels[0]; // what the switch on the page holds
+      if (reloaded) p.ctx.ws = { novels: [{ slug: 'x', address: 'a', bridge: { ...on } }] };
+      await p.ctx.saveBridge(shown, next);
+      p.say({ ...on, followers: 3 });
+      assert.equal(await asking, false);
+      assert.deepEqual([p.saved, p.ctx.ws.novels[0].bridge], [[next], next], `${what}${reloaded ? ', the desk loaded again' : ''}`);
+    }
+  }
+  const p = page(on);
+  const asking = p.ctx.tellBridges();
+  p.ctx.ws = { novels: [{ slug: 'x', address: 'a', bridge: { ...on, at: 'later' } }] };
+  p.say({ ...on, followers: 3 });
+  assert.equal(await asking, true);
+  assert.equal(p.ctx.ws.novels[0].bridge.followers, 3, 'nothing happened meanwhile: it’s kept');
 });

@@ -108,3 +108,38 @@ test('every icon the screens ask for exists', () => {
   assert.ok(icon);
   assert.deepEqual(missing, []);
 });
+
+test('a desk with a comic goes out and comes back through the desk on the computer, far above 30 MB', { timeout: 60000 }, async () => {
+  const from = exampleStore();
+  const [slug] = from.store.slugs();
+  for (let i = 1; i <= 3; i++) from.store.saveFile(slug, `page-${i}.png`, require('node:crypto').randomBytes(15e6));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'osa-copy-'));
+  Object.assign(process.env, { AUTHOR_WORKSPACE: path.join(root, 'workspace') });
+  const { server, env } = require('../server');
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const at = `http://127.0.0.1:${server.address().port}/api/desk-copy`;
+  const zip = pack(from.store);
+  assert.ok(zip.length > 45e6);
+  const send = (body, { type = 'application/zip', choices, origin } = {}) => fetch(at + (choices ? `?choices=${encodeURIComponent(JSON.stringify(choices))}` : ''), { method: 'POST', headers: { 'Content-Type': type, ...(origin ? { Origin: origin } : {}) }, body });
+  try {
+    const r = await send(zip);
+    assert.deepEqual([r.status, (await r.json()).added.length], [200, from.store.slugs().length]);
+    const back = Buffer.from(await (await fetch(at)).arrayBuffer());
+    assert.deepEqual([...readZip(back)].filter(([n]) => /page-/.test(n)).map(([n, b]) => [n, b.length]), [1, 2, 3].map((i) => [`writing-desk/novels/${slug}/files/page-${i}.png`, 15e6]));
+
+    // The author's answer about a novel that is on both sides goes along in the address.
+    const { entries } = env.store.getProject(slug);
+    env.store.saveText(slug, entries[0].id, 'Written since.');
+    assert.equal((await (await send(zip)).json()).differ.length, 1);
+    assert.equal((await (await send(zip, { choices: { [slug]: 'copy' } })).json()).replaced.length, 1);
+    assert.notEqual(env.store.getText(slug, entries[0].id).trim(), 'Written since.');
+
+    for (const [o, status] of [[{ type: 'text/plain' }, 415], [{ type: 'application/json' }, 415], [{ origin: 'https://elsewhere.example' }, 403]]) assert.equal((await send('x', o)).status, status, 'another website can’t');
+    assert.match((await (await send('not a zip')).json()).error, /isn’t a copy/);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('a desk too big for one file says so while saving, not when it’s needed', () => {
+  const { store } = exampleStore();
+  assert.throws(() => pack(store, { max: 1000 }), (e) => e.status === 413 && /too big/.test(e.message));
+});

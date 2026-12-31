@@ -1,18 +1,30 @@
 // "Follow it from Mastodon" on the Publish page, per novel. The asking is in lib/bridge.js.
-/* global h, fill, api, ws, Bridge, modal, icon, toast, fail, plural, liveLink, copyText */
+/* global h, fill, api, ws, Bridge, modal, icon, toast, fail, plural, liveLink, copyText, isOnline, loadWs, route */
 
 async function saveBridge(n, bridge) {
-  n.bridge = bridge;
+  for (const x of [n, ws.novels.find((y) => y.slug === n.slug)]) if (x) x.bridge = bridge; // the page may still hold the novel from before the desk was loaded again
   await api('PUT', `api/novels/${n.slug}`, { bridge });
+}
+// After the author's own tap. A novel that is online at their address now has something to publish: the page shows "Update".
+async function afterSwitch(n) {
+  if (!isOnline(n.slug)) return;
+  await loadWs();
+  route();
 }
 
 // Has the bridge look again: at every novel after a publish (all), else only where it's time.
 async function tellBridges({ all = false } = {}) {
   let changed = false;
-  for (const n of ws.novels) {
-    const live = n.bridge && liveLink(n.slug, n.address);
+  for (const { slug } of ws.novels) {
+    const find = () => ws.novels.find((x) => x.slug === slug); // the desk may be loaded again while the bridge thinks
+    const n = find();
+    const live = n && n.bridge && liveLink(n.slug, n.address);
     if (!live || !(all || Bridge.due(n.bridge))) continue;
-    await saveBridge(n, await Bridge.ask(n.bridge, live));
+    const asked = n.bridge;
+    const answer = await Bridge.ask(asked, live);
+    const now = find();
+    if (!now || !Bridge.same(now.bridge, asked)) continue; // the author switched it off or chose another name meanwhile: that counts
+    await saveBridge(now, answer);
     changed = true;
   }
   return changed;
@@ -22,19 +34,21 @@ async function tellBridges({ all = false } = {}) {
 function bridgeSwitch(n) {
   if (!ws.bridge && !n.bridge) return null;
   const el = h('div', {});
+  const latest = () => { n = ws.novels.find((x) => x.slug === n.slug) || n; };
   const live = liveLink(n.slug, n.address);
   const off = () => {
+    latest();
     if (!n.bridge || n.bridge.off) return draw();
-    if (n.bridge.state !== 'on') return saveBridge(n, null).then(draw).catch(fail);
+    if (n.bridge.state !== 'on') return saveBridge(n, null).then(draw).then(() => afterSwitch(n)).catch(fail);
     const sure = async () => {
       dlg.close();
-      try { await saveBridge(n, { ...n.bridge, off: true, state: 'waiting', words: 'Publish once more to switch it off.' }); } catch (e) { fail(e); }
-      draw();
+      try { await saveBridge(n, { ...n.bridge, off: true, state: 'waiting', words: 'Publish once more to switch it off.' }); draw(); await afterSwitch(n); } catch (e) { fail(e); draw(); }
     };
     const dlg = modal('Stop following from Mastodon?', h('div', {}, h('p', {}, `${n.bridge.handle} is deleted${n.bridge.followers ? `, and ${plural(n.bridge.followers, 'follower')} with it` : ''}. If you switch it on again later, it starts with nobody.`), h('p', {}, 'Every server that has its posts is asked to delete them. Most do.')),
       [h('button', { class: 'danger', onclick: sure }, 'Switch it off'), h('button', { class: 'plain', onclick: () => dlg.close() }, 'Keep it')], { onclose: draw });
   };
   const on = () => {
+    latest();
     if (!n.rating || n.unlisted) return draw();
     const shown = h('strong', {});
     const wrong = h('p', { class: 'small problem', role: 'alert' });
@@ -49,6 +63,7 @@ function bridgeSwitch(n) {
       try {
         await saveBridge(n, { service: ws.bridge, name, state: 'waiting', words: Bridge.PUBLISH });
         dlg.close();
+        await afterSwitch(n);
       } catch (err) { fail(err); }
     };
     const form = h('form', { id: `bridge-${n.slug}`, onsubmit: go },
@@ -66,6 +81,7 @@ function bridgeSwitch(n) {
     return h('span', { class: 'small muted' }, 'They get a short post when a chapter comes out.');
   };
   const draw = () => {
+    latest();
     const b = n.bridge;
     const isOn = Boolean(b && !b.off);
     fill(el,

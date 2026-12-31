@@ -1,7 +1,7 @@
 'use strict';
 // The home screen: back into the chapter you were writing, your novels as covers, and your writing days.
 // And the start screen for someone with an empty desk. Every part comes from what is on the desk.
-/* global guidePanel, isOnline, canGoOnline, keepSafeLine, account, signedIn, whenText, announceNovels, tellBridges, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, fileToBase64, Plan, $app */
+/* global guidePanel, isOnline, canGoOnline, keepSafeLine, account, signedIn, whenText, announceNovels, tellBridges, h, fill, api, fail, toast, route, ws, isWeb, icon, coverOf, applyTone, field, modal, plural, writingPanel, liveCovers, exampleRow, downloadFile, Plan, $app */
 
 const kindLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? e.label || 'Side story' : `Chapter ${e.number}`);
 
@@ -106,8 +106,17 @@ async function viewHome() {
 async function saveDeskCopy() {
   try { const name = await downloadFile('api/desk-copy', 'writing-desk.zip'); toast(`Saved ${name}. Keep it somewhere safe.`); } catch (e) { fail(e); }
 }
-async function bringBack(data) {
-  const r = await api('POST', 'api/desk-copy', { data });
+// The ZIP goes as it is, not as text: with a comic in it, it can be hundreds of megabytes.
+async function sendDeskCopy(file, choices = {}) {
+  if (file.size > 2 * 1024 ** 3) throw new Error('That file is too big (2 GB at most).');
+  if (window.osaLocal) return api('POST', 'api/desk-copy', { bytes: new Uint8Array(await file.arrayBuffer()), choices });
+  const res = await fetch(`api/desk-copy?choices=${encodeURIComponent(JSON.stringify(choices))}`, { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status})`);
+  return data;
+}
+async function bringBack(file) {
+  const r = await sendDeskCopy(file);
   const names = (list) => list.map((t) => `“${t}”`).join(', ');
   const said = [r.added.length ? `Brought back ${names(r.added)}.` : null, (r.replaced || []).length ? `Took the copy’s version of ${names(r.replaced)}. The one from before is in its History.` : null].filter(Boolean).join(' ');
   if (!(r.differ || []).length) { toast(said || 'Everything in that copy is already here.'); return route(); }
@@ -123,7 +132,7 @@ async function bringBack(data) {
     dlg.close();
     const wanted = Object.fromEntries(Object.entries(choices).filter(([, v]) => v !== 'here'));
     if (!Object.keys(wanted).length) { toast('Nothing was changed.'); return route(); }
-    try { await api('POST', 'api/desk-copy', { data, choices: wanted }); toast('Done.'); route(); } catch (e) { fail(e); }
+    try { await sendDeskCopy(file, wanted); toast('Done.'); route(); } catch (e) { fail(e); }
   } }, 'Go ahead')]);
 }
 function deskCopyPanel() {
@@ -131,7 +140,7 @@ function deskCopyPanel() {
     const f = e.target.files[0];
     if (!f) return;
     e.target.value = '';
-    try { await bringBack(await fileToBase64(f)); } catch (err) { fail(err); }
+    try { await bringBack(f); } catch (err) { fail(err); }
   } });
   return h('section', { class: 'panel' }, h('h2', {}, 'A copy of everything'),
     h('p', { class: 'muted' }, signedIn() ? 'Every novel, draft and older version, in one file for yourself.' : isWeb() ? 'Your desk lives in this browser. Download a copy to keep it safe, or to carry on in another browser or on your computer.' : `Your desk is the folder ${ws.dir}. You can also keep a copy of it, or carry on from one in another place.`),

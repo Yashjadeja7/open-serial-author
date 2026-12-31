@@ -192,7 +192,7 @@ function ownWebsitePart(out, drawShelf, afterwards = () => {}) {
   };
   // The web version previews from memory; the local version from its pretend web host.
   const previewLink = (rep) => window.osaLocal
-    ? h('button', { class: 'plain shrink', onclick: () => { const u = window.osaLocal.preview(rep.folder); if (u) window.open(u, '_blank', 'noopener'); } }, `Preview “${rep.title}”`)
+    ? h('button', { class: 'plain shrink', onclick: async () => { const u = await window.osaLocal.preview(rep.folder); if (u) window.open(u, '_blank', 'noopener'); } }, `Preview “${rep.title}”`)
     : h('a', { class: 'button plain shrink', href: `sites/${rep.folder}`, target: '_blank', rel: 'noopener' }, `Preview “${rep.title}”`);
   const ready = (r) => {
     const groups = groupFiles(r.files);

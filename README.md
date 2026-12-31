@@ -94,6 +94,7 @@ Good to know:
 
 - The format is still a [draft](https://github.com/Yashjadeja7/open-serial/blob/main/spec/drafts.md#d10-comics). Serial Reader shows both kinds. An older app shows the same chapter as a text with pictures.
 - Pictures up to 4096 pixels and 2 MB are published as you made them, without their hidden details. Longer, wider or heavier ones are cut and saved again, at most 1600 pixels wide. Pages are never cut, only made smaller.
+- Pictures you replaced or took out still take up room. *More options* in the novel's details says how many there are, and takes them out.
 - A CBZ that says it's a manga sets the direction by itself. CBR files don't open here: save them as CBZ first.
 - Comics are big. The web version keeps every picture in your browser, so keep a backup of a long one.
 - A picture you take out stays with your work, so *History* can bring it back.

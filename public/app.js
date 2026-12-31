@@ -706,7 +706,29 @@ function novelDetails(proj, slug) {
       listEditor(nv.credits, (c, remove) => h('div', { class: 'row' },
         field('Name', text(c, 'name', { max: 200 })), field('Role', select(c, 'role', ROLES)), field('Web page', text(c, 'url', { type: 'url', placeholder: 'optional' })), removeBtn(remove)),
       () => ({ name: '', role: 'translator' }), '+ Add a person'),
+      unusedPictures(slug),
       h('p', { class: 'hint' }, `Permanent id: ${nv.id}. Made once; it never changes, even if you move your novel.`)));
+}
+
+// Pictures no chapter uses any more: they only take up room. Shown when there are some.
+function unusedPictures(slug) {
+  const box = h('div', {});
+  const url = `api/novels/${slug}/unused-pictures`;
+  const say = (n) => (n === 1 ? '1 picture' : `${n} pictures`);
+  api('GET', url).then(({ count, bytes, inHistory }) => {
+    if (!count) return;
+    const room = bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${Math.round(bytes / 1e6)} MB`;
+    fill(box, h('h3', {}, 'Unused pictures'),
+      h('p', { class: 'hint' }, `${say(count)} (${room}) ${count === 1 ? 'isn’t' : 'aren’t'} in any chapter any more.`),
+      h('button', { type: 'button', class: 'plain', onclick: () => {
+        const dlg = modal(`Take out ${say(count)}?`, h('p', {}, inHistory ? 'Some of them are in earlier versions of a chapter. Going back to one of those will leave a gap where the picture was.' : 'Nothing in this novel shows them.'), [
+          h('button', { type: 'button', class: 'plain', onclick: () => dlg.close() }, 'Keep them'),
+          h('button', { type: 'button', class: 'danger', onclick: async () => {
+            try { const gone = await api('DELETE', url); dlg.close(); fill(box); toast(`Took out ${say(gone.count)}.`); } catch (e) { fail(e); }
+          } }, 'Take them out')]);
+      } }, icon('trash'), 'Take them out'));
+  }).catch(() => {}); // only a hint: the page works without it
+  return box;
 }
 
 // identity 4: what others may do with the story, asked as plain questions (lib/rights.js turns the answers

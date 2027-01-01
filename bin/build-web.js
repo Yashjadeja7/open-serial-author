@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const { PAGE_LIBS, wrapForPage } = require('../lib/page-libs');
 const { readerAppUrl } = require('../lib/reader-link');
 const { clubsUrl } = require('../lib/clubs');
+const { bridgeUrl } = require('../lib/bridge');
 const { appAddress, accountsUrl, clientInfo, CLIENT_FILE } = require('../lib/sign-in');
 const { META_CSP, headersFile } = require('../lib/web-headers');
 
@@ -149,7 +150,7 @@ function main(OUT = DEFAULT_OUT, { readerApp = process.env.READER_APP_URL, app =
     .replace('<script src="app.js"></script>', '<script src="engine.js"></script>\n<script src="boot.js"></script>\n<script src="app.js"></script>')
     .replace(/(<script src="|<link rel="stylesheet" href=")([^"?#:]+)"/g, `$1$2?v=${version}"`);
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
-  fs.writeFileSync(path.join(OUT, 'config.json'), JSON.stringify({ readerAppUrl: readerAppUrl(readerApp), clubsUrl: clubsUrl(process.env.CLUBS_URL), accountUrl: accountsUrl(accounts), version }, null, 2) + '\n');
+  fs.writeFileSync(path.join(OUT, 'config.json'), JSON.stringify({ readerAppUrl: readerAppUrl(readerApp), clubsUrl: clubsUrl(process.env.CLUBS_URL), ...(bridgeUrl(process.env.BRIDGE_URL) ? { bridgeUrl: bridgeUrl(process.env.BRIDGE_URL) } : {}), accountUrl: accountsUrl(accounts), version }, null, 2) + '\n');
   if (app) fs.writeFileSync(path.join(OUT, CLIENT_FILE), JSON.stringify(clientInfo(app), null, 2) + '\n');
   fs.writeFileSync(path.join(OUT, '_headers'), headersFile());
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');

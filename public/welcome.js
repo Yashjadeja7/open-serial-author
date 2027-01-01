@@ -51,6 +51,7 @@ async function drawWelcome() {
 
   const form = welcomePart('title');
   form.addEventListener('submit', (e) => { e.preventDefault(); startNovel(form.elements.title); });
+  welcomePart('comic').addEventListener('click', () => startNovel(form.elements.title, 'strip'));
   liveCovers(welcomePart('covers'), form.elements.title, stories.map((s) => s.title));
 
   // A page to try: another example's opening each day, shown as readers would get it.

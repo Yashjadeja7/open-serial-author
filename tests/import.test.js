@@ -22,7 +22,7 @@ test('the DEFLATE decoder gives the same bytes as zlib, and stops a zip bomb', (
   }
   const bomb = zlib.deflateRawSync(Buffer.alloc(40e6)); // 40 MB of zeros in ~40 KB
   assert.ok(bomb.length < 100000);
-  assert.throws(() => inflateRaw(bomb, 1e6), (e) => e.status === 400 && /far more than a manuscript/.test(e.message));
+  assert.throws(() => inflateRaw(bomb, 1e6), (e) => e.status === 400 && /far more than it should/.test(e.message));
   assert.throws(() => inflateRaw(Buffer.from([0x07]), 100), (e) => e.status === 400, 'an unknown block type');
   assert.throws(() => inflateRaw(zlib.deflateRawSync(Buffer.from('hello world')).subarray(0, 4), 100), (e) => e.status === 400, 'cut short');
 });

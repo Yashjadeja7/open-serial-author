@@ -18,7 +18,7 @@ function stepsFor(n) {
   const online = canGoOnline() ? isOnline(n.slug) : n.counts.released > 0;
   const page = novelPageUrl(n.slug);
   return [
-    { id: 'write', done: n.written, title: 'Write your first chapter', why: 'Nobody sees it until you say so.', go: ['Open chapter 1', n.first ? `#/novel/${n.slug}/entry/${n.first}` : `#/novel/${n.slug}`] },
+    { id: 'write', done: n.written, title: n.comic ? 'Add your first chapter' : 'Write your first chapter', why: n.comic ? 'Drop in its pictures. Nobody sees them until you say so.' : 'Nobody sees it until you say so.', go: ['Open chapter 1', n.first ? `#/novel/${n.slug}/entry/${n.first}` : `#/novel/${n.slug}`] },
     { id: 'tell', done: n.told && Boolean(n.rating), title: 'Say what it’s about', why: 'Two or three sentences, and who it’s for. It’s the first thing readers see.', go: ['Write the blurb', `#/novel/${n.slug}/details`] },
     { id: 'cover', done: Boolean(n.cover) || online, title: 'Give it a cover', why: 'Use your own picture, or keep the one drawn from your title.', go: ['Choose a cover', async () => { const { project } = await api('GET', `api/novels/${n.slug}`); openCover(project, n.slug); }] },
     { id: 'publish', done: online, title: out ? 'Put it online' : 'Publish chapter 1', why: canGoOnline() ? 'You get a web address of your own, and a link to send to people.' : 'The desk makes the files; you upload them to your website.', go: out || !n.first ? ['Publish', '#/publish'] : ['Open chapter 1', `#/novel/${n.slug}/entry/${n.first}`] },

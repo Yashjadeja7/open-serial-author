@@ -92,7 +92,7 @@ function novelSchedule(proj, data, slug) {
     const p = paceText(s.pace);
     const pace = tile('Pace', p.value, p.note);
     const words = tile('Words', s.words.total.toLocaleString(), s.words.chapters ? `${plural(s.words.chapters, 'chapter')}, about ${s.words.average.toLocaleString()} each` : 'No chapters written yet');
-    return h('div', { class: 'writing-stats plan-tiles' }, next, ahead, pace, words);
+    return h('div', { class: 'writing-stats plan-tiles' }, next, ahead, pace, proj.novel.layout === 'strip' ? null : words);
   }
 
   function advice(s) {

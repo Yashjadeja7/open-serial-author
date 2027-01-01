@@ -80,6 +80,25 @@ Everything saves by itself as you type.
 | **Goals** | Words per day, streaks, and a target for a chapter if you want one |
 | **Download as e-book** | An EPUB of what's out, or of everything for your editor |
 
+### Drawing a comic
+
+For comics that scroll, like a webtoon, and for comics with pages, like a manga. Press **Comic** when you name your story (or change *How is it read?* under *About the story*). Then a chapter is pictures instead of a page to type on. The first empty chapter asks how people read it: scrolling down, or turning pages, from left to right or from right to left.
+
+1. **Drop in all its pictures at once,** or one CBZ or ZIP file. They're sorted by file name, with 2 before 10. In a comic that scrolls, a long drawing is cut into slices by the desk, in a calm place where it can, and readers never see the cuts.
+2. **Put them in order** by dragging. On a phone, hold a picture for a moment first. Pressing one shows buttons to move it, write its words or take it out.
+3. **Write what's said**, one line for each thing: `Pim: Sorry!` The words are for readers who can't see the pictures, for search and for translation. You can publish without them, and the desk says how many are missing.
+
+**With pages,** the ones that face each other on a wide screen are joined. The first one is a cover and stands alone, and a drawing over two pages is one wide picture. Press a page to say that it stands alone, or starts a pair.
+
+Good to know:
+
+- The format is still a [draft](https://github.com/Yashjadeja7/open-serial/blob/main/spec/drafts.md#d10-comics). Serial Reader shows both kinds. An older app shows the same chapter as a text with pictures.
+- Pictures up to 4096 pixels and 2 MB are published as you made them, without their hidden details. Longer, wider or heavier ones are cut and saved again, at most 1600 pixels wide. Pages are never cut, only made smaller.
+- Pictures you replaced or took out still take up room. *More options* in the novel's details says how many there are, and takes them out.
+- A CBZ that says it's a manga sets the direction by itself. CBR files don't open here: save them as CBZ first.
+- Comics are big. The web version keeps every picture in your browser, so keep a backup of a long one.
+- A picture you take out stays with your work, so *History* can bring it back.
+
 ### The screens
 
 | Screen | What it's for |
@@ -96,6 +115,7 @@ Everything saves by itself as you type.
 - **Every free chapter is an ordinary web page.** Readers need no app, and search engines can find it. Chapters for adults only, or still locked, get no such page.
 - **Preview in Serial Reader** shows a novel exactly as readers will get it, before anything is uploaded. Drafts and locked chapters are never in it. How the two apps work together: [connected apps](https://github.com/Yashjadeja7/open-serial/blob/main/docs/connected-apps.md).
 - **Show it in Discover** puts a novel in the list every copy of Serial Reader shows. Only its web address is sent.
+- **Let people follow it from Mastodon** gives a novel an account there that posts its new chapters. It's off until you switch it on, and only shown if the desk has a bridge (`BRIDGE_URL`).
 - **Numbers** answers four questions: how many chapters were opened, where readers stop, when they read, and which of your links brought them. These are openings, not people: no cookies, no names, and a number under 10 shows as "under 10".
 
 ### Your own host: sales and comments
@@ -147,6 +167,7 @@ The web version is a folder of plain files, so any host can serve it. Each one b
 | `ACCOUNTS_URL` | The same places | The account service people sign in to (see [Accounts](#accounts)). Without it, a desk without sign-in. In `config.json` it is `accountUrl` |
 | `APP_URL` | The same places; Vercel and Netlify don't need it | This copy's own address, for example `https://desk.example/`. Signing in works only there |
 | `CLUBS_URL` | The same places | The club service behind *Get it found*. Without it, the public one. In `config.json` it is `clubsUrl` |
+| `BRIDGE_URL` | The same places | A [bridge to Mastodon](https://github.com/Yashjadeja7/open-serial/blob/main/bridge/README.md), for *Let people follow it from Mastodon*. Without it, the switch isn't shown. In `config.json` it is `bridgeUrl` |
 | `config.json` | `dist-web/config.json`, after building or uploading | Holds `readerAppUrl`, read each time the app starts. Edit it on your host to change the reader app without rebuilding |
 | `PORT`, `HOST`, `WEB_BASE` | `bin/serve-web.js` and Docker | Where the small server listens (default `127.0.0.1:5190`; `0.0.0.0:8080` in Docker) and the sub-folder it serves under (default `/`). `READER_APP_URL` set here replaces the one in `config.json` |
 
@@ -187,6 +208,7 @@ Plain HTML, CSS and JavaScript, and a small Node server that only listens on thi
 | `lib/api.js` | Every request the screens make, answered the same way on the computer (`server.js`) and in the browser (`lib/browser/`) |
 | `lib/build.js`, `lib/pages.js` | The public files and web pages. `lib/texts.js` reads each text once and remembers its facts |
 | `lib/check.js`, `lib/publish.js` | Check, write, and remember what readers already have |
+| `lib/strip.js`, `lib/picture-size.js`, `public/comic.js` | Comics: a chapter's text read as pictures and their words, where to cut a long drawing, and the screen to arrange them |
 | `lib/releases.js` | Every planned release, built and sealed ahead of time |
 | `lib/browser/` | The web version: storage, seal, account, and small stand-ins for what Node has and a browser doesn't |
 | `lib/desk-sync.js` | A desk as a list of files, and putting two changed copies together without losing a word |

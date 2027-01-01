@@ -10,6 +10,7 @@
 //   AUTHOR_KEYS        secret key folder (default ~/.open-serial-author/keys, outside the workspace)
 //   OPEN_SERIAL_SPEC   the spec repo, for the full validator (default ../Web novel)
 //   CLUBS_URL          the club service novels can be listed at (default: the public one)
+//   BRIDGE_URL         a bridge to Mastodon, to let people follow novels from there (default: none)
 //   READER_APP_URL     the Serial Reader app for "Preview in Serial Reader" (default: the public one)
 //   PORT               default 5180
 const http = require('http');
@@ -23,6 +24,7 @@ const keys = require('./lib/keys');
 const { verifyBundle } = require('./lib/bundle');
 const { specRepo } = require('./lib/check');
 const { handle, HttpError, mergeProject, typeOf } = require('./lib/api');
+const DeskCopy = require('./lib/desk-copy');
 const { PAGE_LIBS, wrapForPage } = require('./lib/page-libs');
 const { readerAppUrl } = require('./lib/reader-link');
 
@@ -70,6 +72,7 @@ const env = {
   store,
   readerAppUrl: readerAppUrl(process.env.READER_APP_URL),
   clubsUrl: process.env.CLUBS_URL,
+  bridgeUrl: process.env.BRIDGE_URL,
   exportDir: EXPORT_DIR,
   privateDir: PRIVATE_DIR,
   specRepo: specRepo(),
@@ -122,18 +125,17 @@ function sendFile(res, file, extraHeaders = {}) {
   if (!bytes) throw new HttpError(404, 'Not found');
   sendBytes(res, bytes, typeOf(file), extraHeaders);
 }
-function readBody(req, max = MAX_BODY) {
+const asJson = (bytes) => { try { return bytes.length ? JSON.parse(bytes.toString('utf8')) : {}; } catch { throw new HttpError(400, 'Bad JSON'); } };
+function readBody(req, max, said) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > max) { reject(new HttpError(413, `That file is too big (${Math.round(max / 1048576 / 1.4)} MB at most).`)); req.destroy(); }
+      if (size > max) { reject(new HttpError(413, `That file is too big (${said} at most).`)); req.destroy(); }
       else chunks.push(c);
     });
-    req.on('end', () => {
-      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new HttpError(400, 'Bad JSON')); }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
   });
 }
 
@@ -150,9 +152,14 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'GET') {
         const origin = req.headers.origin;
         if (origin && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) throw new HttpError(403, 'Forbidden');
-        if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Send JSON');
+        // Another website's page can't send either of these without asking first, and this server never says yes.
+        if (!(parts[1] === 'desk-copy' ? /^application\/zip$/ : /^application\/json/).test(req.headers['content-type'] || '')) throw new HttpError(415, parts[1] === 'desk-copy' ? 'Send a ZIP' : 'Send JSON');
       }
-      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req, (parts[1] === 'import' && parts[2] === 'read') || parts[1] === 'desk-copy' ? MAX_IMPORT_BODY : MAX_BODY) : null;
+      let body = null;
+      if (req.method === 'POST' || req.method === 'PUT') {
+        if (parts[1] === 'desk-copy') body = { bytes: await readBody(req, DeskCopy.MAX_BYTES, '2 GB'), choices: asJson(Buffer.from(url.searchParams.get('choices') || '')) };
+        else { const max = parts[1] === 'import' && parts[2] === 'read' ? MAX_IMPORT_BODY : MAX_BODY; body = asJson(await readBody(req, max, `${Math.round(max / 1048576 / 1.4)} MB`)); }
+      }
       const r = await handle(env, { method: req.method, parts: parts.slice(1), body });
       if (r.file) return sendBytes(res, r.file.bytes, r.file.type, r.file.name ? { 'Content-Disposition': `attachment; filename="${r.file.name.replace(/[^\w.-]/g, '_')}"` } : {});
       return sendJson(res, r.status, r.json);

@@ -381,7 +381,8 @@ function previewInReader(slug) {
     done: ({ ok, message, sent }) => {
       const later = built && built.problemCount ? ` Before you publish, fix ${built.problemCount === 1 ? 'one problem' : `${built.problemCount} problems`} (see Publish).` : '';
       const empty = built && !built.released ? ' No chapters are out yet, so it shows only the novel’s details.' : '';
-      toast(message + (ok || sent ? empty + later : ''));
+      const part = built && built.left ? ` It shows only the newest ${plural(built.released, 'chapter')}: the whole comic is too big for a preview.` : '';
+      toast(message + (ok || sent ? empty + part + later : ''));
     },
   });
 }
@@ -527,12 +528,13 @@ async function viewNovel(slug, tab) {
   const body = tab === 'numbers' ? novelNumbers(proj, slug) : tab === 'plan' ? novelSchedule(proj, data, slug) : tab === 'glossary' ? novelGlossary(proj, data, slug) : tab === 'details' ? novelDetails(proj, slug) : tab === 'money' ? novelMoney(proj, slug) : tab === 'readers' ? novelReaders(proj, slug) : tab === 'copies' ? novelCopies(proj, slug) : novelChapters(proj, data, slug);
   const cover = coverOf({ slug, title: nv.title, cover: nv.cover });
   const n = ws.novels.find((x) => x.slug === slug);
-  const total = proj.entries.reduce((sum, e) => sum + (data.words[e.id] || 0), 0);
+  const size = lengthOf(data);
+  const total = proj.entries.reduce((sum, e) => sum + size.of(e.id), 0);
   const head = h('header', { class: 'novel-head tone' },
     h('button', { type: 'button', class: 'cover-button', 'aria-label': 'Change the cover', title: 'Change the cover', onclick: () => openCover(proj, slug) }, cover, h('i', {}, icon('picture'))),
     h('div', {},
       h('h1', {}, nv.title),
-      h('p', {}, [shelfLine(n), total ? `${total.toLocaleString()} words` : null].filter(Boolean).join(' · ')),
+      h('p', {}, [shelfLine(n), total ? size.say(total) : null].filter(Boolean).join(' · ')),
       h('div', { class: 'head-actions' },
         isOnline(slug) && !ws.online.changed ? h('button', { type: 'button', onclick: () => copyText(novelPageUrl(slug), 'Link copied. Send it to someone!') }, icon('link'), 'Copy the link') : h('a', { class: 'button', href: '#/publish' }, icon('upload'), isOnline(slug) ? 'Update' : 'Publish'),
         h('button', { type: 'button', class: 'plain', title: 'See it as readers will, in the Serial Reader app. Nothing is uploaded.', onclick: () => previewInReader(slug) }, icon('eye'), 'Preview'),
@@ -597,6 +599,8 @@ const entryLabel = (e) => (e.type === 'notice' ? 'News' : e.type === 'extra' ? `
 // "Chapter 3: Low Tide", but just "Chapter 3" for one that has no other title.
 const entryName = (e) => (!e.title || e.title === entryLabel(e) ? entryLabel(e) : `${entryLabel(e)}: ${e.title}`);
 
+// How long a chapter is: in words, or in pictures for a comic.
+const lengthOf = ({ words, pictures }) => (pictures ? { of: (id) => pictures[id] || 0, say: (n) => plural(n, 'picture') } : { of: (id) => words[id] || 0, say: (n) => `${n.toLocaleString()} words` });
 function novelChapters(proj, data, slug) {
   const add = (type) => async () => {
     try {
@@ -609,10 +613,12 @@ function novelChapters(proj, data, slug) {
   const story = proj.entries.filter((e) => e.type !== 'notice').sort((a, b) => a.number - b.number);
   const notices = proj.entries.filter((e) => e.type === 'notice').sort((a, b) => Date.parse(b.published || 0) - Date.parse(a.published || 0));
   const changed = new Set(data.behind || []);
+  const size = lengthOf(data);
+  const comic = Boolean(data.pictures);
   const row = (e) => h('li', { class: 'entry-row' },
     h('a', { href: `#/novel/${slug}/entry/${e.id}` },
       h('span', { class: 'num', 'aria-hidden': 'true' }, e.type === 'chapter' ? String(e.number) : icon(e.type === 'notice' ? 'bell' : 'feather')),
-      h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, data.words[e.id] ? `${data.words[e.id].toLocaleString()} words` : 'empty'].filter(Boolean).join(' · '))),
+      h('span', { class: 'entry-text' }, e.title === entryLabel(e) ? null : h('span', { class: 'sr-only' }, `${entryLabel(e)}: `), h('strong', {}, e.title), h('span', { class: 'small muted' }, [e.type === 'extra' ? entryLabel(e) : null, size.of(e.id) ? size.say(size.of(e.id)) : 'empty'].filter(Boolean).join(' · '))),
       h('span', { class: 'meta' }, accessText(e), statusText(e, changed.has(e.id)))));
   const behind = (data.behind || []).filter((id) => proj.entries.some((e) => e.id === id && standing(e) === 'out'));
   const behindLine = behind.length ? h('div', { class: 'notice slim' }, h('span', {}, behind.length === 1 ? 'You changed a chapter readers already have. They still see the earlier version.' : `You changed ${behind.length} chapters readers already have. They still see the earlier versions.`), h('button', { type: 'button', class: 'plain', onclick: (e) => publishFromHere(e.currentTarget) }, 'Send the changes')) : null;
@@ -639,11 +645,11 @@ function novelChapters(proj, data, slug) {
         const dlg = modal('Something else', h('div', { class: 'menu' },
           h('button', { type: 'button', onclick: () => { dlg.close(); add('extra')(); } }, icon('feather'), h('span', {}, h('strong', {}, 'Side story'), 'An extra that sits between chapters')),
           h('button', { type: 'button', onclick: () => { dlg.close(); add('notice')(); } }, icon('bell'), h('span', {}, h('strong', {}, 'News for readers'), 'A short message, such as “back in March”')),
-          h('a', { href: `#/novel/${slug}/import`, onclick: () => dlg.close() }, icon('upload'), h('span', {}, h('strong', {}, 'Chapters I’ve already written'), 'From Word, an e-book or a text file'))));
+          comic ? null : h('a', { href: `#/novel/${slug}/import`, onclick: () => dlg.close() }, icon('upload'), h('span', {}, h('strong', {}, 'Chapters I’ve already written'), 'From Word, an e-book or a text file'))));
       } }, 'Add something else')) : null,
     story.length
       ? chapters
-      : emptyState('feather', 'Every story starts with one line', 'Nobody sees it until you say so.', h('button', { onclick: add('chapter') }, 'Write chapter 1')),
+      : emptyState(comic ? 'picture' : 'feather', comic ? 'Every comic starts with one picture' : 'Every story starts with one line', 'Nobody sees it until you say so.', h('button', { onclick: add('chapter') }, comic ? 'Add chapter 1' : 'Write chapter 1')),
     notices.length ? h('section', {}, h('h2', { class: 'volume' }, 'News for readers'), h('ul', { class: 'entries' }, notices.map(row))) : null,
     (proj.bin || []).length ? h('details', { class: 'bin' }, h('summary', {}, plural(proj.bin.length, 'deleted chapter')), h('ul', { class: 'plain-list' }, [...proj.bin].reverse().map((x) => h('li', {}, h('span', {}, x.entry.title, h('span', { class: 'small muted' }, `, deleted ${whenText(x.at)}`)), h('button', { type: 'button', class: 'link-button', onclick: () => putBack(slug, x.id) }, 'Put it back'))))) : null);
 }
@@ -655,6 +661,8 @@ function novelDetails(proj, slug) {
   const nv = proj.novel;
   const hosted = Boolean(ws.online.address && (nv.address || '').startsWith(ws.online.address)); // it lives at the address in the account
   nv.links = nv.links || []; nv.volumes = nv.volumes || []; nv.credits = nv.credits || [];
+  const turns = field('Which way do pages turn?', select(nv, 'page_direction', [['', 'As the text runs'], ['ltr', 'Left to right'], ['rtl', 'Right to left, like manga']]));
+  turns.hidden = nv.layout !== 'pages';
   return h('div', {},
     h('div', { class: 'panel' },
       field('Title', text(nv, 'title', { max: 300, dropEmpty: false })),
@@ -685,7 +693,9 @@ function novelDetails(proj, slug) {
       h('div', { class: 'row' },
         field('Language', text(nv, 'language', { placeholder: 'en' }), 'A short code: en, hi, es, pt-BR…'),
         field('Writing direction', select(nv, 'direction', [['', 'Automatic'], ['ltr', 'Left to right'], ['rtl', 'Right to left']])),
-        field('What is it?', select(nv, 'kind', KINDS))),
+        field('What is it?', select(nv, 'kind', KINDS)),
+        field('How is it read?', select(nv, 'layout', [['', 'As text'], ['strip', 'As a comic, scrolling down'], ['pages', 'As a comic, turning pages']], { onchange: () => { turns.hidden = nv.layout !== 'pages'; } })),
+        turns),
       h('h3', {}, 'Volumes'), h('p', { class: 'hint' }, 'Split a long story into parts. Chapter numbers keep counting across volumes.'),
       listEditor(nv.volumes, (v, remove) => h('div', { class: 'row' },
         field('Number', text(v, 'number', { type: 'number', number: true })),
@@ -696,7 +706,29 @@ function novelDetails(proj, slug) {
       listEditor(nv.credits, (c, remove) => h('div', { class: 'row' },
         field('Name', text(c, 'name', { max: 200 })), field('Role', select(c, 'role', ROLES)), field('Web page', text(c, 'url', { type: 'url', placeholder: 'optional' })), removeBtn(remove)),
       () => ({ name: '', role: 'translator' }), '+ Add a person'),
+      unusedPictures(slug),
       h('p', { class: 'hint' }, `Permanent id: ${nv.id}. Made once; it never changes, even if you move your novel.`)));
+}
+
+// Pictures no chapter uses any more: they only take up room. Shown when there are some.
+function unusedPictures(slug) {
+  const box = h('div', {});
+  const url = `api/novels/${slug}/unused-pictures`;
+  const say = (n) => (n === 1 ? '1 picture' : `${n} pictures`);
+  api('GET', url).then(({ count, bytes, inHistory }) => {
+    if (!count) return;
+    const room = bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${Math.round(bytes / 1e6)} MB`;
+    fill(box, h('h3', {}, 'Unused pictures'),
+      h('p', { class: 'hint' }, `${say(count)} (${room}) ${count === 1 ? 'isn’t' : 'aren’t'} in any chapter any more.`),
+      h('button', { type: 'button', class: 'plain', onclick: () => {
+        const dlg = modal(`Take out ${say(count)}?`, h('p', {}, inHistory ? 'Some of them are in earlier versions of a chapter. Going back to one of those will leave a gap where the picture was.' : 'Nothing in this novel shows them.'), [
+          h('button', { type: 'button', class: 'plain', onclick: () => dlg.close() }, 'Keep them'),
+          h('button', { type: 'button', class: 'danger', onclick: async () => {
+            try { const gone = await api('DELETE', url); dlg.close(); fill(box); toast(`Took out ${say(gone.count)}.`); } catch (e) { fail(e); }
+          } }, 'Take them out')]);
+      } }, icon('trash'), 'Take them out'));
+  }).catch(() => {}); // only a hint: the page works without it
+  return box;
 }
 
 // identity 4: what others may do with the story, asked as plain questions (lib/rights.js turns the answers
